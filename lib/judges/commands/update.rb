@@ -56,7 +56,7 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
     )
     churn = Factbase::Churn.new
     begin
-      Timeout.timeout(opts['lifetime'] ? [opts['lifetime'] - (Time.now - @start), 0.001].max : nil) do
+      timed(opts['lifetime'] ? [opts['lifetime'] - (Time.now - @start), 0.001].max : nil) do
         loop_them(judges, fb, churn, opts, options)
       end
     rescue Timeout::Error, Timeout::ExitException
@@ -71,6 +71,18 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
   end
 
   private
+
+  # Give each timer its own interrupt and cancel it before delivering deferred exceptions.
+  def timed(seconds, &block)
+    expired = Class.new(Timeout::ExitException)
+    Thread.handle_interrupt(expired => :never) do
+      Timeout.timeout(seconds, expired) do
+        Thread.handle_interrupt(expired => :immediate, &block)
+      end
+    end
+  rescue expired
+    raise(Timeout::Error, 'execution expired')
+  end
 
   def guard(churn, input)
     return unless File.expand_path(churn) == File.expand_path(input) || File.identical?(churn, input)
@@ -289,7 +301,7 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
       throw(:"👎 The '#{judge.name}' judge skipped, no time left") if
         opts['lifetime'] && Time.now - @start > opts['lifetime']
       failure = nil
-      Timeout.timeout(opts['timeout']) do
+      timed(opts['timeout']) do
         judge.run(fb, global, local, options)
       rescue Timeout::Error => e
         failure = e

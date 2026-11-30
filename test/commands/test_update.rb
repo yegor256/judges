@@ -91,6 +91,24 @@ class TestUpdate < Minitest::Test
     end
   end
 
+  def test_exports_after_overlapping_timeouts
+    Dir.mktmpdir do |d|
+      save_it(
+        File.join(d, 'foo/foo.rb'),
+        '$fb.insert.foo = 1; Thread.handle_interrupt(Exception => :never) { sleep 0.1 }'
+      )
+      file = File.join(d, 'base.fb')
+      churn = File.join(d, 'churn.txt')
+      Judges::Update.new(Loog::NULL).run(
+        { 'lifetime' => 0.05, 'timeout' => 0.01, 'quiet' => true, 'churn' => churn }, [d, file]
+      )
+      fb = Factbase.new
+      fb.import(File.binread(file))
+      assert_equal(1, fb.query('(exists foo)').each.to_a.size)
+      assert_equal('1i/0d/1a', File.read(churn))
+    end
+  end
+
   def test_interrupts_judge_at_lifetime_limit
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.foo = 1; sleep 10')
@@ -314,6 +332,18 @@ class TestUpdate < Minitest::Test
     end
   end
 
+  def test_summarizes_added_cycles_and_version
+    Dir.mktmpdir do |d|
+      save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.then { |f| f.foo = 1; f.bar = 2 }')
+      file = File.join(d, 'base.fb')
+      Judges::Update.new(Loog::NULL).run({ 'quiet' => true, 'summary' => 'add', 'max-cycles' => 2 }, [d, file])
+      fb = Factbase.new
+      fb.import(File.binread(file))
+      sum = fb.query('(eq what "judges-summary")').each.first
+      assert_equal([4, 2, Judges::VERSION], [sum.added, sum.cycles, sum.version], sum.to_s)
+    end
+  end
+
   def test_runs_no_cycle_when_none_is_allowed
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.foo = 42')
@@ -462,6 +492,15 @@ class TestUpdate < Minitest::Test
     end
   end
 
+  def test_creates_parent_directories_of_churn_file
+    Dir.mktmpdir do |d|
+      save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.foo = 1')
+      churn = File.join(d, 'reports/latest/churn.txt')
+      Judges::Update.new(Loog::NULL).run({ 'churn' => churn, 'max-cycles' => 1 }, [d, File.join(d, 'base.fb')])
+      assert_equal('1i/0d/1a', File.read(churn))
+    end
+  end
+
   def test_skipped_judge
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.foo = 1')
@@ -560,7 +599,7 @@ class TestUpdate < Minitest::Test
       file = File.join(d, 'base.fb')
       timeouts = []
       fake =
-        lambda do |sec, &block|
+        lambda do |sec, _expired, &block|
           timeouts << sec
           block.call
         end
@@ -580,7 +619,7 @@ class TestUpdate < Minitest::Test
       file = File.join(d, 'base.fb')
       timeouts = []
       fake =
-        lambda do |sec, &block|
+        lambda do |sec, _expired, &block|
           timeouts << sec
           block.call
         end
@@ -599,7 +638,7 @@ class TestUpdate < Minitest::Test
       file = File.join(d, 'base.fb')
       timeouts = []
       fake =
-        lambda do |sec, &block|
+        lambda do |sec, _expired, &block|
           timeouts << sec
           block.call
         end

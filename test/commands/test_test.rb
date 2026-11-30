@@ -116,6 +116,25 @@ class TestTest < Minitest::Test
     end
   end
 
+  def test_keeps_every_value_of_a_list_in_input
+    Dir.mktmpdir do |d|
+      save_it(File.join(d, 'foo/foo.rb'), '$fb.query("(exists many)").each { |f| f.seen = f["many"].join(",") }')
+      save_it(
+        File.join(d, 'foo/something.yml'),
+        <<-YAML
+        input:
+          -
+            many: [1, 2, -10]
+        expected:
+          - /fb[count(f)=1]
+          - /fb/f[seen='1,2,-10']
+        YAML
+      )
+      Judges::Test.new(Loog::NULL).run({}, [d])
+      assert_path_exists(d)
+    end
+  end
+
   def test_with_before
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'first/first.rb'), 'x = $fb.size; $fb.insert.foo = x')
@@ -191,6 +210,24 @@ class TestTest < Minitest::Test
       )
       Judges::Test.new(Loog::NULL).run({}, [d])
       assert_path_exists(d)
+    end
+  end
+
+  def test_runs_flag_overrides_runs_of_the_pack
+    Dir.mktmpdir do |d|
+      save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.foo = $fb.size')
+      save_it(
+        File.join(d, 'foo/x.yml'),
+        <<-YAML
+        runs: 1
+        input: []
+        expected:
+          - /fb[count(f)=3]
+        YAML
+      )
+      loog = Loog::Buffer.new
+      Judges::Test.new(loog).run({ 'runs' => 3 }, [d])
+      assert_includes(loog.to_s, 'All 1 judge(s) and 1 tests passed', loog.to_s)
     end
   end
 
