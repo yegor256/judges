@@ -88,10 +88,10 @@ class TestJoin < Minitest::Test
   def test_renumbers_the_facts_it_takes_in
     Dir.mktmpdir do |d|
       files =
-        %w[master slave].map do |name|
+        { 'master' => (2..4), 'slave' => (1..3) }.map do |name, ids|
           file = File.join(d, "#{name}.fb")
           fb = Factbase.new
-          (1..3).each do |i|
+          ids.each do |i|
             f = fb.insert
             f._id = i
             f.tag = name
@@ -106,7 +106,7 @@ class TestJoin < Minitest::Test
       assert_equal(6, facts.size)
       ids = facts.map { |f| f['_id'].first }
       assert_equal(ids.uniq, ids, "every _id must appear once, got #{ids.inspect}")
-      assert_equal([1, 2, 3, 4, 5, 6], ids.sort)
+      assert_equal([2, 3, 4, 5, 6, 7], ids.sort)
       assert_equal(3, facts.count { |f| f.tag == 'slave' })
     end
   end
