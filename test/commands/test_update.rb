@@ -44,6 +44,23 @@ class TestUpdate < Minitest::Test
     end
   end
 
+  def test_rejects_churn_at_options_file
+    Dir.mktmpdir do |dir|
+      config = File.join(dir, 'options.txt')
+      save_it(config, "team=blue\n")
+      save_it(File.join(dir, 'foo/foo.rb'), '$fb.insert.tag = $options.team')
+      file = File.join(dir, 'base.fb')
+      linked = File.join(dir, 'churn.txt')
+      File.link(config, linked)
+      [config, linked].each do |churn|
+        opts = { 'options-file' => config, 'churn' => churn, 'max-cycles' => 1 }
+        assert_raises(ArgumentError) { Judges::Update.new(Loog::NULL).run(opts, [dir, file]) }
+        assert_equal("team=blue\n", File.read(config))
+        refute_path_exists(file)
+      end
+    end
+  end
+
   def test_build_factbase_from_scratch
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), 'return if $fb.size > 2; $fb.insert.zzz = $options.foo_bar + 1')
