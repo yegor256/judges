@@ -50,7 +50,8 @@ class Judges::Print
       o = "#{o}.#{fmt}"
     end
     raise(ArgumentError, "The output path is a directory: #{o.to_rel}") if File.directory?(o)
-    fb = Judges::Impex.new(@loog, f).import
+    digest = nil
+    fb = Judges::Impex.new(@loog, f).import { |bytes| digest = Digest::SHA256.hexdigest(bytes) }
     fb.query("(not #{opts['query']})").delete! unless opts['query'].nil?
     if File.exist?(o) && File.identical?(f, o)
       raise(ArgumentError, 'The output must not overwrite the input factbase')
@@ -60,7 +61,7 @@ class Judges::Print
       raise(ArgumentError, 'The cache sidecar must not overwrite the input factbase')
     end
     FileUtils.mkdir_p(File.dirname(o))
-    stamp = stamp(opts.merge('factbase' => Digest::SHA256.file(f).hexdigest), fmt)
+    stamp = stamp(opts.merge('factbase' => digest), fmt)
     return if skip?(opts, f, o, sidecar, stamp)
     elapsed(@loog, level: Logger::INFO) { write(o, sidecar, stamp, fmt, opts, fb) }
   end
