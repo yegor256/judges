@@ -24,15 +24,39 @@ class TestJoin < Minitest::Test
       slave = File.join(d, 'slave.fb')
       two = Factbase.new
       two.insert.foo_bar = 42
-      File.binwrite(slave, two.export)
+      original = two.export
+      File.binwrite(slave, original)
       loog = Loog::Buffer.new
       Judges::Join.new(loog).run({}, [master, slave])
+      assert_equal(original, File.binread(slave))
       fb = Factbase.new
       fb.import(File.binread(master))
       xml = Nokogiri::XML.parse(Factbase::ToXML.new(fb).xml)
       refute_empty(xml.xpath('/fb/f[zz="5"]'), xml)
       refute_empty(xml.xpath('/fb/f[foo_bar="42"]'), xml)
       assert_includes(loog.to_s, 'Two factbases joined', loog.to_s)
+    end
+  end
+
+  def test_copies_every_value_of_a_property
+    Dir.mktmpdir do |d|
+      master = File.join(d, 'master.fb')
+      one = Factbase.new
+      one.insert.zz = 5
+      File.binwrite(master, one.export)
+      slave = File.join(d, 'slave.fb')
+      two = Factbase.new
+      two.insert.then do |f|
+        f.label = 'bug'
+        f.label = 'urgent'
+      end
+      File.binwrite(slave, two.export)
+      Judges::Join.new(Loog::NULL).run({}, [master, slave])
+      fb = Factbase.new
+      fb.import(File.binread(master))
+      copied = fb.query('(exists label)').each.to_a.first
+      refute_nil(copied)
+      assert_equal(%w[bug urgent], copied['label'], 'every value of the property must be copied')
     end
   end
 
@@ -44,6 +68,20 @@ class TestJoin < Minitest::Test
       File.binwrite(file, fb.export)
       assert_raises(ArgumentError) { Judges::Join.new(Loog::NULL).run({}, [file, File.join(d, '.', 'self.fb')]) }
       assert_equal(fb.export, File.binread(file), 'the factbase was changed')
+    end
+  end
+
+  def test_refuses_to_join_hard_links
+    Dir.mktmpdir do |d|
+      file = File.join(d, 'base.fb')
+      linked = File.join(d, 'alias.fb')
+      fb = Factbase.new
+      fb.insert.zz = 5
+      original = fb.export
+      File.binwrite(file, original)
+      File.link(file, linked)
+      assert_raises(ArgumentError) { Judges::Join.new(Loog::NULL).run({}, [file, linked]) }
+      assert_equal(original, File.binread(file), 'the factbase was changed')
     end
   end
 

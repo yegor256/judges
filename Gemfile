@@ -27,6 +27,6 @@ gem 'rubocop-rake', '~>0.7', require: false
 gem 'simplecov', '~>1.0', require: false
 gem 'simplecov-cobertura', '~>4.0', require: false
 gem 'w3c_validators', '~>1.3', require: false
-gem 'webmock', '~>3.25', require: false
+gem 'webmock', '~>4.0', require: false
 gem 'webrick', '~>1.9', require: false
 gem 'yard', '0.9.45', require: false

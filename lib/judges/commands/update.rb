@@ -56,7 +56,7 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
     )
     churn = Factbase::Churn.new
     begin
-      Timeout.timeout(opts['lifetime'] ? [opts['lifetime'] - (Time.now - @start), 0.001].max : nil) do
+      timed(opts['lifetime'] ? [opts['lifetime'] - (Time.now - @start), 0.001].max : nil) do
         loop_them(judges, fb, churn, opts, options)
       end
     rescue Timeout::Error, Timeout::ExitException
@@ -71,6 +71,18 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
   end
 
   private
+
+  # Give each timer its own interrupt and cancel it before delivering deferred exceptions.
+  def timed(seconds, &block)
+    expired = Class.new(Timeout::ExitException)
+    Thread.handle_interrupt(expired => :never) do
+      Timeout.timeout(seconds, expired) do
+        Thread.handle_interrupt(expired => :immediate, &block)
+      end
+    end
+  rescue expired
+    raise(Timeout::Error, 'execution expired')
+  end
 
   def guard(churn, input)
     return unless File.expand_path(churn) == File.expand_path(input) || File.identical?(churn, input)
@@ -205,16 +217,14 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
     delta = Factbase::Churn.new
     used = 0
     elapsed(@loog, level: Logger::INFO) do
-      done = 0
       judges.each_with_index do |judge, idx|
-        done += 1
         result = run_judge_in_cycle(judge, idx, opts, fb, churn, options, errors, global, statistics)
         next unless result
         used += 1
         delta += result if result.is_a?(Factbase::Churn)
       end
-      throw(:"👍 #{done} judge(s) processed") if errors.empty?
-      throw(:"❌ #{done} judge(s) processed with #{errors.size} errors")
+      throw(:"👍 #{used} judge(s) processed") if errors.empty?
+      throw(:"❌ #{used} judge(s) processed with #{errors.size} errors")
     end
     if used.zero?
       raise(StandardError, 'No judges were used, while at least one expected to run') if opts['expect-judges']
@@ -235,8 +245,10 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
     result = 'OK'
     impact = nil
     elapsed(@loog, level: Logger::INFO) do
-      impact = one_judge(opts, fb, judge, global, options, errors)
-      churn.append(impact.inserted, impact.deleted, impact.added)
+      impact =
+        one_judge(opts, fb, judge, global, options, errors) do |delta|
+          churn.append(delta.inserted, delta.deleted, delta.added)
+        end
       throw(:"👍 The '#{judge.name}' judge made zero changes to #{fb.size} facts") if impact.zero?
       throw(:"👍 The '#{judge.name}' judge #{impact} out of #{fb.size} facts")
     end
@@ -279,6 +291,7 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
   # @param [Hash] global Global options
   # @param [Judges::Options] options The options
   # @param [Array<String>] errors List of errors
+  # @yieldparam [Factbase::Churn] churn Changes made before completion or interruption
   # @return [Factbase::Churn] How many modifications have been made
   def one_judge(opts, fb, judge, global, options, errors)
     local = {}
@@ -287,19 +300,23 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
     begin
       throw(:"👎 The '#{judge.name}' judge skipped, no time left") if
         opts['lifetime'] && Time.now - @start > opts['lifetime']
-      Timeout.timeout(opts['timeout'], JudgeTimeout) do
+      failure = nil
+      timed(opts['timeout']) do
         judge.run(fb, global, local, options)
+      rescue Timeout::Error => e
+        failure = e
       end
-    rescue Timeout::ExitException => e
+    rescue Timeout::Error => e
       if opts['lifetime'] && Time.now - @start >= opts['lifetime']
         @loog.info("Had to stop '#{judge.name}' due to the --lifetime=#{opts['lifetime']}")
-      elsif e.is_a?(JudgeTimeout)
+      else
         @loog.error("Terminated due to --timeout=#{opts['timeout']}")
         errors << "Judge #{judge.name} stopped by timeout after #{start.ago}: #{e.message}"
-      else
-        raise(e)
       end
+    ensure
+      yield(fb.churn)
     end
+    raise(failure) if failure
     fb.churn
   end
 
@@ -308,6 +325,3 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
     judges.empty? || judges.any?(name)
   end
 end
-
-# Exception raised when a judge times out.
-class Judges::Update::JudgeTimeout < Timeout::ExitException; end

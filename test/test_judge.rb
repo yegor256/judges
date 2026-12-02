@@ -54,6 +54,19 @@ class TestJudge < Minitest::Test
     end
   end
 
+  def test_hides_constants_of_one_judge_from_another
+    Dir.mktmpdir do |d|
+      first = File.join(d, 'first')
+      save_it(File.join(first, 'first.rb'), 'FIRST_LIMIT = 42')
+      second = File.join(d, 'second')
+      save_it(File.join(second, 'second.rb'), '$local[:seen] = defined?(FIRST_LIMIT) && FIRST_LIMIT')
+      local = {}
+      Judges::Judge.new(first, nil, Loog::NULL).run(Factbase.new, {}, {}, {})
+      Judges::Judge.new(second, nil, Loog::NULL).run(Factbase.new, {}, local, {})
+      assert_nil(local[:seen], 'A constant of one judge must not be visible to another one')
+    end
+  end
+
   def test_passes_local_vars_between_tests
     Dir.mktmpdir do |d|
       save_it(
@@ -95,6 +108,21 @@ class TestJudge < Minitest::Test
     end
   end
 
+  def test_sets_kickoff_value_correctly
+    Dir.mktmpdir do |d|
+      j = 'this_is_it'
+      dir = File.join(d, j)
+      save_it(File.join(dir, "#{j}.rb"), '$local[:kickoff] = $kickoff')
+      local = {}
+      before = Time.now
+      Judges::Judge.new(dir, nil, Loog::NULL, epoch: before - 60).run(Factbase.new, {}, local, {})
+      kickoff = local[:kickoff]
+      assert_kind_of(Time, kickoff, 'The judge must see $kickoff')
+      assert_operator(kickoff, :>=, before, '$kickoff must not be earlier than the start of the run')
+      assert_operator(kickoff, :<=, Time.now, '$kickoff must not be later than the end of the run')
+    end
+  end
+
   def test_with_broken_ruby_syntax
     assert_raises(StandardError) do
       Dir.mktmpdir do |d|
@@ -122,6 +150,58 @@ class TestJudge < Minitest::Test
         save_it(File.join(dir, "#{File.basename(d)}.rb"), 'raise "intentional"')
         Judges::Judge.new(dir, lib, Loog::NULL).run(Factbase.new, {}, {}, {})
       end
+    end
+  end
+
+  def test_finds_tests_in_directory_with_brackets
+    Dir.mktmpdir do |d|
+      dir = File.join(d, 'judge[special]path')
+      FileUtils.mkdir_p(dir)
+      File.write(File.join(dir, 'judge[special]path.rb'), '$fb.insert.foo = 42')
+      File.write(File.join(dir, 'test1.yml'), 'before: []')
+      File.write(File.join(dir, 'test2.yml'), 'before: []')
+      tests = Judges::Judge.new(dir, nil, Loog::NULL).tests
+      assert_equal(2, tests.size)
+      assert_includes(tests.map { |t| File.basename(t) }, 'test1.yml')
+      assert_includes(tests.map { |t| File.basename(t) }, 'test2.yml')
+    end
+  end
+
+  def test_finds_script_in_directory_with_brackets
+    Dir.mktmpdir do |d|
+      name = 'judge[v1]'
+      dir = File.join(d, name)
+      FileUtils.mkdir_p(dir)
+      File.write(File.join(dir, "#{name}.rb"), '$fb.insert.bar = 1')
+      assert_equal("#{name}.rb", Judges::Judge.new(dir, nil, Loog::NULL).script)
+    end
+  end
+
+  def test_tests_are_sorted_in_directory_with_brackets
+    Dir.mktmpdir do |d|
+      name = 'judge[0-9]'
+      dir = File.join(d, name)
+      FileUtils.mkdir_p(dir)
+      File.write(File.join(dir, "#{name}.rb"), '$fb.insert')
+      File.write(File.join(dir, 'c.yml'), '')
+      File.write(File.join(dir, 'a.yml'), '')
+      File.write(File.join(dir, 'b.yml'), '')
+      assert_equal(%w[a.yml b.yml c.yml], Judges::Judge.new(dir, nil, Loog::NULL).tests.map { |f| File.basename(f) })
+    end
+  end
+
+  def test_runs_with_lib_in_bracket_path
+    Dir.mktmpdir do |d|
+      name = 'judge[custom]'
+      dir = File.join(d, name)
+      lib = File.join(dir, 'lib')
+      FileUtils.mkdir_p(lib)
+      File.write(File.join(lib, 'helper.rb'), 'module CustomHelper; VALUE = 99; end')
+      File.write(File.join(dir, "#{name}.rb"), '$fb.insert.num = CustomHelper::VALUE')
+      fb = Factbase.new
+      Judges::Judge.new(dir, lib, Loog::NULL).run(fb, {}, {}, {})
+      assert_equal(1, fb.size)
+      assert_equal(99, fb.query('(always)').each.first.num)
     end
   end
 end

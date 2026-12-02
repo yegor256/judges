@@ -26,6 +26,21 @@ class TestEval < Minitest::Test
     end
   end
 
+  def test_keeps_facts_of_existing_factbase
+    Dir.mktmpdir do |d|
+      file = File.join(d, 'base.fb')
+      before = Factbase.new
+      before.insert.foo = 42
+      File.binwrite(file, before.export)
+      Judges::Eval.new(Loog::NULL).run({}, [file, '$fb.insert.foo = 43'])
+      fb = Factbase.new
+      fb.import(File.binread(file))
+      xml = Nokogiri::XML.parse(Factbase::ToXML.new(fb).xml)
+      refute_empty(xml.xpath('/fb/f[foo="42"]'), xml)
+      refute_empty(xml.xpath('/fb/f[foo="43"]'), xml)
+    end
+  end
+
   def test_reports_invalid_ruby_as_a_command_error
     Dir.mktmpdir do |d|
       error =
@@ -61,6 +76,20 @@ class TestEval < Minitest::Test
     end
   end
 
+  def test_keeps_factbase_when_expression_fails
+    Dir.mktmpdir do |d|
+      file = File.join(d, 'base.fb')
+      fb = Factbase.new
+      fb.insert.foo = 42
+      original = fb.export
+      File.binwrite(file, original)
+      assert_raises(RuntimeError) do
+        Judges::Eval.new(Loog::NULL).run({}, [file, '$fb.insert.foo = 43; raise "failed after insert"'])
+      end
+      assert_equal(original, File.binread(file))
+    end
+  end
+
   def test_reports_script_error_with_expression_name
     Dir.mktmpdir do |d|
       expr = "require 'no_such_file_anywhere'"
@@ -70,5 +99,22 @@ class TestEval < Minitest::Test
         end
       assert_includes(error.message, expr, error.message)
     end
+  end
+
+  def test_restores_global_fb_after_run
+    previous = $fb
+    sentinel = Object.new
+    $fb = sentinel
+    Dir.mktmpdir do |d|
+      file = File.join(d, 'base.fb')
+      Judges::Eval.new(Loog::NULL).run({}, [file, '$fb.insert.foo = 1'])
+      assert_same(sentinel, $fb)
+      assert_raises(StandardError) do
+        Judges::Eval.new(Loog::NULL).run({}, [file, '1 +'])
+      end
+      assert_same(sentinel, $fb)
+    end
+  ensure
+    $fb = previous
   end
 end
