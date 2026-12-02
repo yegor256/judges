@@ -99,11 +99,46 @@ class TestUpdate < Minitest::Test
         save_it(File.join(d, "foo-#{i}/foo-#{i}.rb"), '$fb.insert.foo = 0.05; sleep 2;')
       end
       file = File.join(d, 'base.fb')
-      Judges::Update.new(Loog::NULL).run({ 'lifetime' => 0.12, 'timeout' => 0.1, 'quiet' => true }, [d, file])
+      Judges::Update.new(Loog::NULL).run({ 'lifetime' => 2, 'timeout' => 0.1, 'quiet' => true }, [d, file])
       fb = Factbase.new
       fb.import(File.binread(file))
       xml = Nokogiri::XML.parse(Factbase::ToXML.new(fb).xml)
       refute_empty(xml.xpath('/fb/f[foo]'), xml)
+      assert_operator(xml.xpath('/fb/f[foo]').size, :<, 100)
+    end
+  end
+
+  def test_exports_after_overlapping_timeouts
+    Dir.mktmpdir do |d|
+      save_it(
+        File.join(d, 'foo/foo.rb'),
+        '$fb.insert.foo = 1; Thread.handle_interrupt(Exception => :never) { sleep 0.1 }'
+      )
+      file = File.join(d, 'base.fb')
+      churn = File.join(d, 'churn.txt')
+      Judges::Update.new(Loog::NULL).run(
+        { 'lifetime' => 0.05, 'timeout' => 0.01, 'quiet' => true, 'churn' => churn }, [d, file]
+      )
+      fb = Factbase.new
+      fb.import(File.binread(file))
+      assert_equal(1, fb.query('(exists foo)').each.to_a.size)
+      assert_equal('1i/0d/1a', File.read(churn))
+    end
+  end
+
+  def test_interrupts_judge_at_lifetime_limit
+    Dir.mktmpdir do |d|
+      save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.foo = 1; sleep 10')
+      file = File.join(d, 'base.fb')
+      log = Loog::Buffer.new
+      update = Judges::Update.new(log)
+      update.instance_variable_set(:@start, Time.now - 1.9)
+      update.run({ 'lifetime' => 2, 'timeout' => 1, 'quiet' => true }, [d, file])
+      assert_includes(log.to_s, 'Had to stop due to the --lifetime=2')
+      refute_includes(log.to_s, 'Terminated due to --timeout=1')
+      fb = Factbase.new
+      fb.import(File.binread(file))
+      assert_equal(1, fb.query('(exists foo)').each.to_a.size)
     end
   end
 
@@ -214,6 +249,20 @@ class TestUpdate < Minitest::Test
       fb = Factbase.new
       fb.import(File.binread(file))
       assert_equal(1, fb.query('(eq seen 3)').each.to_a.size)
+    end
+  end
+
+  def test_gives_every_judge_an_empty_local
+    Dir.mktmpdir do |d|
+      %w[first second].each do |j|
+        save_it(File.join(d, "#{j}/#{j}.rb"), '$fb.insert.seen = $local.size; $local[$judge] = true')
+      end
+      file = File.join(d, 'base.fb')
+      Judges::Update.new(Loog::NULL).run({ 'max-cycles' => 2 }, [d, file])
+      fb = Factbase.new
+      fb.import(File.binread(file))
+      assert_equal(4, fb.size)
+      assert_equal(4, fb.query('(eq seen 0)').each.to_a.size, 'a judge found something in $local it did not put there')
     end
   end
 
@@ -405,6 +454,23 @@ class TestUpdate < Minitest::Test
     end
   end
 
+  def test_runs_another_cycle_after_facts_change
+    Dir.mktmpdir do |d|
+      save_it(
+        File.join(d, 'alpha/alpha.rb'),
+        '$fb.query("(and (exists who) (absent name))").each { |f| f.name = "jeff" }'
+      )
+      save_it(File.join(d, 'beta/beta.rb'), '$fb.query("(and (exists issue) (absent who))").each { |f| f.who = 7 }')
+      file = File.join(d, 'base.fb')
+      File.binwrite(file, Factbase.new.tap { |fb| fb.insert.issue = 1 }.export)
+      Judges::Update.new(Loog::NULL).run({ 'max-cycles' => 5, 'boost' => 'alpha' }, [d, file])
+      fb = Factbase.new
+      fb.import(File.binread(file))
+      fact = fb.query('(exists issue)').each.first
+      assert_equal(['jeff'], fact['name'], "alpha must see the 'who' that beta set in the cycle before: #{fact}")
+    end
+  end
+
   def test_fails_when_no_judges_used
     assert_raises(StandardError) do
       Dir.mktmpdir do |d|
@@ -581,7 +647,7 @@ class TestUpdate < Minitest::Test
       file = File.join(d, 'base.fb')
       timeouts = []
       fake =
-        lambda do |sec, &block|
+        lambda do |sec, _expired, &block|
           timeouts << sec
           block.call
         end
@@ -601,7 +667,7 @@ class TestUpdate < Minitest::Test
       file = File.join(d, 'base.fb')
       timeouts = []
       fake =
-        lambda do |sec, &block|
+        lambda do |sec, _expired, &block|
           timeouts << sec
           block.call
         end
@@ -620,7 +686,7 @@ class TestUpdate < Minitest::Test
       file = File.join(d, 'base.fb')
       timeouts = []
       fake =
-        lambda do |sec, &block|
+        lambda do |sec, _expired, &block|
           timeouts << sec
           block.call
         end
