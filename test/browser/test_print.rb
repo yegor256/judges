@@ -38,6 +38,9 @@ class TestPrintBrowser < Minitest::Test
       ignore_default_browser_options: true,
       browser_options: { 'headless' => 'new', 'no-first-run' => nil, 'no-default-browser-check' => nil }
     )
+    @browser.go_to('about:blank')
+    @browser.network.wait_for_idle
+    @browser.network.clear(:traffic)
     %w[Runtime.exceptionThrown Network.loadingFailed].each do |event|
       @browser.on(event) { |details| @errors << [event, details] }
     end
@@ -102,8 +105,9 @@ class TestPrintBrowser < Minitest::Test
 
   def report
     fb = Factbase.new
-    [['zeta', 20], ['alpha', 3]].each do |what, ticket|
+    [[1, 'zeta', 20], [2, 'alpha', 3]].each do |id, what, ticket|
       fact = fb.insert
+      fact._id = id
       fact.what = what
       fact.ticket = ticket
     end
