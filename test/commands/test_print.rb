@@ -24,6 +24,23 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class TestPrint < Minitest::Test
+  def test_reprints_input_changed_during_import
+    Dir.mktmpdir do |dir|
+      source = File.join(dir, 'source.fb')
+      output = File.join(dir, 'facts.json')
+      fb = Factbase.new
+      fb.insert.what = 'first'
+      File.binwrite(source, fb.export)
+      fb.insert.what = 'second'
+      read = File.method(:binread)
+      replace = ->(path) { read.call(path).tap { File.binwrite(source, fb.export) if path == source } }
+      command = Judges::Print.new(Loog::NULL)
+      File.stub(:binread, replace) { command.run({ 'format' => 'json' }, [source, output]) }
+      command.run({ 'format' => 'json' }, [source, output])
+      assert_equal(2, JSON.parse(File.binread(output)).size, 'the output is cached under an unread input revision')
+    end
+  end
+
   def test_simple_print
     Dir.mktmpdir do |d|
       f = File.join(d, 'base.fb')
