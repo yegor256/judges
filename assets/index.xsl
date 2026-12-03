@@ -194,8 +194,13 @@
     <xsl:param name="cols"/>
     <xsl:choose>
       <xsl:when test="string-length($cols) &gt; 0">
+        <xsl:variable name="column" select="substring-before(concat($cols, ','), ',')"/>
+        <xsl:variable name="values" select="f/*[name() = $column]"/>
         <th class="sorter">
-          <xsl:value-of select="substring-before(concat($cols, ','), ',')"/>
+          <xsl:if test="$values and not($values[not(@t = 'I') or v])">
+            <xsl:attribute name="data-value-type">integer</xsl:attribute>
+          </xsl:if>
+          <xsl:value-of select="$column"/>
         </th>
         <xsl:call-template name="th">
           <xsl:with-param name="cols" select="substring-after($cols, ',')"/>

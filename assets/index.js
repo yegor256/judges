@@ -4,7 +4,26 @@
  */
 
 $(() => {
-  $('#facts').tablesorter();
+  const integerOrder = {};
+  const headers = {};
+  const compare = (left, right, ascending) => {
+    if (left === right) {
+      return 0;
+    }
+    if (left === '' || right === '') {
+      if ((left === '') === ascending) {
+        return 1;
+      }
+      return -1;
+    }
+    const integer = BigInt;
+    return Math.sign(Number(integer(left) - integer(right)));
+  };
+  for (const header of document.querySelectorAll('#facts th[data-value-type="integer"]')) {
+    headers[header.cellIndex] = { sorter: 'text' };
+    integerOrder[header.cellIndex] = compare;
+  }
+  $('#facts').tablesorter({ headers, textSorter: integerOrder });
 });
 
 updateTime = () => {
