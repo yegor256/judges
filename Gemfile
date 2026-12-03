@@ -7,7 +7,7 @@ source 'https://rubygems.org'
 gemspec
 
 gem 'cucumber', '~>12.0', require: false
-gem 'diff-lcs', '2.0.0', require: false
+gem 'diff-lcs', '2.1.0', require: false
 gem 'minitest', '~>6.0', require: false
 gem 'minitest-mock', '~>5.27', require: false
 gem 'minitest-reporters', '~>1.7', require: false
