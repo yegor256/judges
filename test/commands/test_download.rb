@@ -25,7 +25,8 @@ class TestDownload < Minitest::Test
     stub_request(:get, 'https://example.org/durables/42').to_return(status: 200, body: content, headers: {})
     stub_request(:post, %r{https://example.org/durables/42/unlock}).to_return(status: 302)
     Dir.mktmpdir do |d|
-      file = File.join(d, 'downloaded.txt')
+      file = File.join(d, 'out', 'reports', 'downloaded.txt')
+      refute_path_exists(File.dirname(file))
       Judges::Download.new(Loog::NULL).run(
         {
           'token' => '000',
