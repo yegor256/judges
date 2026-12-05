@@ -121,15 +121,19 @@ class TestUpload < Minitest::Test
 
   def test_failed_save_leaves_marker
     placed = nil
+    calls = []
     client = Object.new
     client.define_singleton_method(:durable_find) { |*| '' }
     client.define_singleton_method(:durable_place) do |_pname, path|
       placed = File.binread(path)
       42
     end
-    client.define_singleton_method(:durable_lock) { |*| true }
-    client.define_singleton_method(:durable_save) { |*| raise(StandardError, 'save failed') }
-    client.define_singleton_method(:durable_unlock) { |*| true }
+    client.define_singleton_method(:durable_lock) { |id, owner| calls << [:lock, id, owner] }
+    client.define_singleton_method(:durable_save) do |id, _path|
+      calls << [:save, id]
+      raise(StandardError, 'save failed')
+    end
+    client.define_singleton_method(:durable_unlock) { |id, owner| calls << [:unlock, id, owner] }
     maker = ->(*_args, **_opts) { client }
     Dir.mktmpdir do |d|
       file = File.join(d, 'test.txt')
@@ -137,19 +141,14 @@ class TestUpload < Minitest::Test
       BazaRb.stub(:new, maker) do
         assert_raises(StandardError) do
           Judges::Upload.new(Loog::NULL).run(
-            {
-              'token' => '000',
-              'host' => 'example.org',
-              'port' => 80,
-              'ssl' => false,
-              'owner' => 'none'
-            },
+            { 'token' => '000', 'host' => 'example.org', 'port' => 80, 'ssl' => false, 'owner' => 'none' },
             ['somejudge', file]
           )
         end
       end
     end
     assert_equal(Judges::DurablePlaceholder::CONTENT, placed)
+    assert_equal([[:lock, 42, 'none'], [:save, 42], [:unlock, 42, 'none']], calls)
   end
 
   def test_fails_with_wrong_number_of_arguments
