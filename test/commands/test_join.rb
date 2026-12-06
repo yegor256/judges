@@ -132,4 +132,47 @@ class TestJoin < Minitest::Test
       assert_nil(copied['_id'], 'a fact with no _id must not be given one')
     end
   end
+
+  def test_leaves_master_untouched_when_slave_is_empty
+    Dir.mktmpdir do |d|
+      master = File.join(d, 'master.fb')
+      fb = Factbase.new
+      fb.insert.zz = 5
+      original = fb.export
+      File.binwrite(master, original)
+      stamp = Time.utc(2026, 1, 1)
+      File.utime(stamp, stamp, master)
+      slave = File.join(d, 'slave.fb')
+      File.binwrite(slave, Factbase.new.export)
+      loog = Loog::Buffer.new
+      Judges::Join.new(loog).run({}, [master, slave])
+      assert_equal(stamp, File.mtime(master))
+      assert_equal(original, File.binread(master))
+      assert_includes(loog.to_s, 'empty')
+    end
+  end
+
+  def test_refuses_empty_factbase_joined_with_itself
+    Dir.mktmpdir do |d|
+      file = File.join(d, 'empty.fb')
+      original = Factbase.new.export
+      File.binwrite(file, original)
+      assert_raises(ArgumentError) do
+        Judges::Join.new(Loog::NULL).run({}, [file, File.join(d, '.', 'empty.fb')])
+      end
+      assert_equal(original, File.binread(file))
+    end
+  end
+
+  def test_refuses_missing_master_when_slave_is_empty
+    Dir.mktmpdir do |d|
+      master = File.join(d, 'missing.fb')
+      slave = File.join(d, 'slave.fb')
+      File.binwrite(slave, Factbase.new.export)
+      assert_raises(StandardError) do
+        Judges::Join.new(Loog::NULL).run({}, [master, slave])
+      end
+      refute_path_exists(master)
+    end
+  end
 end
