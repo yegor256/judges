@@ -57,10 +57,9 @@ class Judges::MaskedArgs
   # @param [String] arg The pair, or anything else
   # @return [String] The pair with the value hidden, or the argument as it was
   def pairs(arg)
-    arg.split(/(?<!\\),/, -1).map do |part|
-      m = SENSITIVE.match(part)
-      m.nil? ? part : "#{m[:prefix]}#{mask(m[:value])}#{m[:suffix]}"
-    end.join(',')
+    m = SENSITIVE.match(arg)
+    return arg if m.nil?
+    "#{m[:prefix]}#{mask(m[:value])}#{m[:suffix]}"
   end
 
   # Hide the middle of a secret, the way +Judges::Options#to_s+ hides it.
