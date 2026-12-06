@@ -322,4 +322,32 @@ class TestJudges < Minitest::Test
       'The directory is nil'
     )
   end
+
+  def test_discovers_judges_with_brackets
+    Dir.mktmpdir do |d|
+      root = File.join(d, 'repo[1]', 'judges')
+      save_it(File.join(root, 'alpha/alpha.rb'), 'puts 1')
+      save_it(File.join(root, 'beta/beta.rb'), 'puts 2')
+      assert_equal(%w[beta alpha], Judges::Judges.new(root, nil, Loog::NULL, boost: ['beta']).each.to_a.map(&:name))
+    end
+  end
+
+  def test_discovers_judges_with_braces
+    Dir.mktmpdir do |d|
+      root = File.join(d, 'suite{a,b}', 'judges')
+      save_it(File.join(root, 'gamma/gamma.rb'), 'puts 1')
+      assert_equal(['gamma'], Judges::Judges.new(root, nil, Loog::NULL).each.to_a.map(&:name))
+    end
+  end
+
+  def test_runs_judge_under_brackets
+    Dir.mktmpdir do |d|
+      root = File.join(d, 'work[0-9]', 'judges')
+      save_it(File.join(root, 'delta/delta.rb'), '$fb.insert.tag = "ok"')
+      fb = Factbase.new
+      Judges::Judges.new(root, nil, Loog::NULL).each { |j| j.run(fb, {}, {}, {}) }
+      assert_equal(1, fb.size)
+      assert_equal('ok', fb.query('(always)').each.first.tag)
+    end
+  end
 end

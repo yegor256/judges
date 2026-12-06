@@ -140,7 +140,8 @@ class Judges::Judges
   end
 
   def discover_judges
-    Dir.glob(File.join(@dir, '*')).each.to_a.filter_map do |d|
+    Dir.glob('*', base: @dir).filter_map do |name|
+      d = File.join(@dir, name)
       next unless File.directory?(d)
       next unless File.exist?(script(d))
       Judges::Judge.new(File.absolute_path(d), @lib, @loog, epoch: @epoch)

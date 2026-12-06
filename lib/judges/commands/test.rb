@@ -92,8 +92,8 @@ class Judges::Test
   # @raise [StandardError] If at least one sub-directory has no script of its own
   def misplaced(dir)
     bad =
-      Dir.glob(File.join(dir, '*'))
-        .select { |d| File.directory?(d) }
+      Dir.glob('*', base: dir)
+        .filter_map { |d| File.join(dir, d).then { |p| p if File.directory?(p) } }
         .reject { |d| File.exist?(File.join(d, "#{File.basename(d)}.rb")) }
         .map { |d| "#{File.basename(d)}/#{File.basename(d)}.rb is absent" }
     return if bad.empty?
