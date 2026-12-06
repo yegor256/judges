@@ -117,7 +117,7 @@ class Judges::Print
       Nokogiri::XSLT.quote_params(
         'title' => opts['title'],
         'date' => Time.now.utc.iso8601,
-        'columns' => opts['columns'].to_s.empty? ? 'when,what' : opts['columns'],
+        'columns' => columns(opts['columns']),
         'hidden' => opts['hidden'] || '_id,_time,_version,_job',
         'highlighted' => opts['highlighted'] || 'stale,tombstone',
         'version' => Judges::VERSION,
@@ -125,6 +125,11 @@ class Judges::Print
         'js_hash' => sha256(opts, 'index.js')
       )
     )
+  end
+
+  def columns(raw)
+    cols = raw.to_s.split(',').map(&:strip).reject(&:empty?).uniq.join(',')
+    cols.empty? ? 'when,what' : cols
   end
 
   def sha256(opts, asset)
