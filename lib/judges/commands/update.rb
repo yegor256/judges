@@ -91,6 +91,9 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
 
   def build_options(opts)
     options = Judges::Options.new(timeout: opts['timeout']&.to_f, lifetime: opts['lifetime']&.to_f)
+    if options.lifetime && (!options.lifetime.finite? || options.lifetime <= 0)
+      raise(ArgumentError, "The --lifetime=#{options.lifetime} must be a positive finite number")
+    end
     if options.lifetime && options.timeout && options.lifetime < options.timeout * 1.1
       raise(
         StandardError,

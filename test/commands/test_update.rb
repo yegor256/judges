@@ -769,4 +769,53 @@ class TestUpdate < Minitest::Test
       refute_includes(loog.to_s, '3 judge(s) processed')
     end
   end
+
+  def test_refuses_nonpositive_lifetime
+    [0, -1, -0.5, '0', '-2'].each do |lt|
+      Dir.mktmpdir do |d|
+        save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.foo = 1')
+        file = File.join(d, 'base.fb')
+        assert_includes(
+          assert_raises(ArgumentError) do
+            Judges::Update.new(Loog::NULL).run({ 'lifetime' => lt }, [d, file])
+          end.message,
+          '--lifetime'
+        )
+        refute_path_exists(file)
+      end
+    end
+  end
+
+  def test_refuses_nonfinite_lifetime
+    [Float::NAN, Float::INFINITY, -Float::INFINITY].each do |lt|
+      Dir.mktmpdir do |d|
+        save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.foo = 1')
+        file = File.join(d, 'base.fb')
+        assert_includes(
+          assert_raises(ArgumentError) do
+            Judges::Update.new(Loog::NULL).run({ 'lifetime' => lt }, [d, file])
+          end.message,
+          '--lifetime'
+        )
+        refute_path_exists(file)
+      end
+    end
+  end
+
+  def test_preserves_factbase_on_invalid_lifetime
+    [0, -1, Float::NAN, Float::INFINITY].each do |lt|
+      Dir.mktmpdir do |d|
+        save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.foo = 99')
+        file = File.join(d, 'base.fb')
+        fb = Factbase.new
+        fb.insert.kept = 1
+        original = fb.export
+        File.binwrite(file, original)
+        assert_raises(ArgumentError) do
+          Judges::Update.new(Loog::NULL).run({ 'lifetime' => lt, 'timeout' => 1 }, [d, file])
+        end
+        assert_equal(original, File.binread(file))
+      end
+    end
+  end
 end
