@@ -26,6 +26,7 @@ require_relative '../../judges/impex'
 class Judges::Print
   FORMATS = %w[yaml json xml html].freeze
   OUTPUT_OPTIONS = %w[format query title columns hidden highlighted offline factbase].freeze
+  DATA_OPTIONS = %w[format query hidden factbase].freeze
 
   # Initialize.
   # @param [Loog] loog Logging facility
@@ -101,8 +102,9 @@ class Judges::Print
   end
 
   def stamp(opts, fmt)
+    keys = fmt == 'html' ? OUTPUT_OPTIONS : DATA_OPTIONS
     Digest::SHA256.hexdigest(
-      OUTPUT_OPTIONS.map { |key| "#{key}=#{key == 'format' ? fmt : opts[key].inspect}" }.join("\n")
+      keys.map { |key| "#{key}=#{key == 'format' ? fmt : opts[key].inspect}" }.join("\n")
     )
   end
 

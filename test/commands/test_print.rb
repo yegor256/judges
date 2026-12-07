@@ -330,6 +330,25 @@ class TestPrint < Minitest::Test
     assert_includes(loog.to_s, 'without integrity check')
   end
 
+  def test_reuses_data_exports_for_html_options
+    Dir.mktmpdir do |dir|
+      input = File.join(dir, 'facts.fb')
+      fb = Factbase.new
+      fb.insert.what = 'release'
+      File.binwrite(input, fb.export)
+      %w[json xml yaml].each do |format|
+        output = File.join(dir, "report.#{format}")
+        loog = Loog::Buffer.new
+        printer = Judges::Print.new(loog)
+        printer.run({ 'format' => format }, [input, output])
+        printer.run(
+          { 'format' => format, 'title' => 'Next report', 'columns' => 'what', 'offline' => true }, [input, output]
+        )
+        assert_includes(loog.to_s, 'No need to print', format)
+      end
+    end
+  end
+
   def test_reprints_when_an_html_option_changes
     WebMock.disable_net_connect!
     stub_request(:get, 'https://yegor256.github.io/judges/assets/index.css').to_return(body: 'nothing')
