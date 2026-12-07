@@ -178,6 +178,24 @@ class TestTest < Minitest::Test
     end
   end
 
+  def test_restores_directory_after_pack_assertions
+    cwd = Dir.pwd
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), 'nil')
+      save_it(File.join(dir, 'foo/a.yml'), 'after: [enter.rb, check.rb]')
+      save_it(File.join(dir, 'foo/enter.rb'), "Dir.chdir(#{dir.inspect})")
+      save_it(File.join(dir, 'foo/check.rb'), "raise 'wrong directory' unless File.identical?('.', #{dir.inspect})")
+      save_it(File.join(dir, 'foo/b.yml'), 'after: [original.rb]')
+      save_it(File.join(dir, 'foo/original.rb'), "raise 'directory leaked' unless File.identical?('.', #{cwd.inspect})")
+      loog = Loog::Buffer.new
+      Judges::Test.new(loog).run({}, [dir])
+      assert_includes(loog.to_s, '2 tests passed')
+      assert_equal(cwd, Dir.pwd)
+    ensure
+      Dir.chdir(cwd) unless File.identical?('.', cwd)
+    end
+  end
+
   def test_with_after_assertion
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.foo = 42;')
