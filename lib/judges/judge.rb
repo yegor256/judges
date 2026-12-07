@@ -139,6 +139,6 @@ class Judges::Judge
   #
   # @return [Array<String>] Array of absolute paths to all .yml files in the judge directory
   def tests
-    Dir.glob('*.yml', base: @dir).sort.map { |f| File.join(@dir, f) }
+    Dir.glob('*.yml', base: @dir).sort.map { |f| File.join(@dir, f) }.select { |path| File.file?(path) }
   end
 end
