@@ -49,7 +49,7 @@ class Judges::Import
           end
         end
       end
-      impex.export(fb)
+      impex.export(fb) unless yaml.empty? && File.file?(args[1])
       throw(:"👍 Import of #{yaml.size} facts completed")
     end
   end
