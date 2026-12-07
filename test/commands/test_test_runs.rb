@@ -12,6 +12,16 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class TestTestRuns < Minitest::Test
+  def test_refuses_a_fractional_run_count
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), '$fb.insert.what = "tested"')
+      save_it(File.join(dir, 'foo/simple.yml'), "runs: 1.5\nexpected:\n  - /fb/f[what='missing']")
+      loog = Loog::Buffer.new
+      assert_raises(StandardError) { Judges::Test.new(loog).run({}, [dir]) }
+      assert_includes(loog.to_s, 'The runs value must be a whole number')
+    end
+  end
+
   def test_refuses_nonpositive_runs
     [0, -1].product([true, false]).each do |runs, cli|
       Dir.mktmpdir do |dir|
