@@ -13,6 +13,38 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class TestTest < Minitest::Test
+  def test_rejects_repeated_pack_settings
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), '$fb.insert.what = "tested"')
+      save_it(File.join(dir, 'foo/bad.yml'), "expected: [/missing]\n'expected': [/fb]")
+      save_it(File.join(dir, 'foo/good.yml'), "input:\n  - num: 1\n  - num: 2\nexpected: [/fb]")
+      loog = Loog::Buffer.new
+      assert_raises(StandardError) { Judges::Test.new(loog).run({}, [dir]) }
+      assert_includes(loog.to_s, 'bad.yml:2: duplicate pack key "expected" (first on line 1)')
+      assert_match(%r{foo/good\s+\S+\s+OK}, loog.to_s)
+    end
+  end
+
+  def test_compares_decoded_pack_keys
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'pack.yml')
+      save_it(file, "true: first\n'true': second")
+      assert_equal({ true => 'first', 'true' => 'second' }, Judges::TestPack.read(file))
+      save_it(file, "true: first\nTRUE: second")
+      assert_includes(assert_raises(ArgumentError) { Judges::TestPack.read(file) }.message, 'duplicate pack key true')
+    end
+  end
+
+  def test_keeps_yaml_pack_type_restrictions
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'pack.yml')
+      save_it(file, "input:\n  - at: 2026-01-01 12:00:00 Z")
+      assert_equal(Time.utc(2026, 1, 1, 12), Judges::TestPack.read(file).fetch('input').first.fetch('at'))
+      save_it(file, "input: &facts []\noptions: *facts")
+      assert_raises(Psych::AliasesNotEnabled) { Judges::TestPack.read(file) }
+    end
+  end
+
   def test_positive
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), '$fb.query("(eq foo 42)").each { |f| f.bar = 4 }')
