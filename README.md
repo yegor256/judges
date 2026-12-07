@@ -92,6 +92,14 @@ of Ruby scripts that are executed after the judge
 The `expected_failure` (default: `[]`) is a list of strings; the exception
 being raised is accepted when its message contains at least one of them.
 
+To run just `fixtures/guess/guess_made.yml` while editing the judge:
+
+```bash
+bundle exec judges test --judge=guess/guess_made fixtures
+```
+
+Use `--judge=guess` to run all packs in that directory.
+
 ## Architecture
 
 The core data structure is a
