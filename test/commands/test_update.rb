@@ -819,30 +819,34 @@ class TestUpdate < Minitest::Test
     end
   end
 
-  def test_validates_lifetime_before_instantiating_impex
+  def test_validates_lifetime_before_import
     [0, -1, Float::NAN, Float::INFINITY].each do |lt|
       Dir.mktmpdir do |d|
         save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.foo = 1')
         Judges::Impex.stub(:new, ->(*) { flunk('Impex should not be instantiated') }) do
-          err = assert_raises(ArgumentError) do
-            Judges::Update.new(Loog::NULL).run({ 'lifetime' => lt }, [d, File.join(d, 'base.fb')])
-          end
-          assert_includes(err.message, '--lifetime')
+          assert_includes(
+            assert_raises(ArgumentError) do
+              Judges::Update.new(Loog::NULL).run({ 'lifetime' => lt }, [d, File.join(d, 'b.fb')])
+            end.message,
+            '--lifetime'
+          )
         end
       end
     end
   end
 
-  def test_validates_lifetime_before_importing_corrupt_factbase
+  def test_ignores_corrupt_on_bad_lifetime
     [0, -1, Float::NAN, Float::INFINITY].each do |lt|
       Dir.mktmpdir do |d|
         save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.foo = 1')
         file = File.join(d, 'base.fb')
         File.binwrite(file, 'corrupt factbase')
-        err = assert_raises(ArgumentError) do
-          Judges::Update.new(Loog::NULL).run({ 'lifetime' => lt }, [d, file])
-        end
-        assert_includes(err.message, '--lifetime')
+        assert_includes(
+          assert_raises(ArgumentError) do
+            Judges::Update.new(Loog::NULL).run({ 'lifetime' => lt }, [d, file])
+          end.message,
+          '--lifetime'
+        )
         assert_equal('corrupt factbase', File.binread(file))
       end
     end
