@@ -19,11 +19,17 @@ $(() => {
     const integer = BigInt;
     return Math.sign(Number(integer(left) - integer(right)));
   };
+  const text = (cell) => {
+    if (cell.classList.contains('empty')) {
+      return '';
+    }
+    return cell.textContent;
+  };
   for (const header of document.querySelectorAll('#facts th[data-value-type="integer"]')) {
     headers[header.cellIndex] = { sorter: 'text' };
     integerOrder[header.cellIndex] = compare;
   }
-  $('#facts').tablesorter({ headers, textSorter: integerOrder });
+  $('#facts').tablesorter({ headers, textExtraction: text, textSorter: integerOrder });
 });
 
 updateTime = () => {

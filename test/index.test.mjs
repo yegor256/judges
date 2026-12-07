@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 
-test('integer column sorting preserves adjacent 64-bit values', () => {
+const load = () => {
   let options;
   const document = {
     querySelectorAll: () => [{ cellIndex: 1 }],
@@ -18,6 +18,11 @@ test('integer column sorting preserves adjacent 64-bit values', () => {
     selector() : { tablesorter: (settings) => { options = settings; } };
   runInNewContext(readFileSync(new URL('../assets/index.js', import.meta.url), 'utf8'),
     { $, document, setInterval() {} });
+  return options;
+};
+
+test('integer column sorting preserves adjacent 64-bit values', () => {
+  const options = load();
   assert.equal(options.headers[1].sorter, 'text');
   assert.equal(options.headers[0], undefined);
   const compare = options.textSorter[1];
@@ -29,4 +34,14 @@ test('integer column sorting preserves adjacent 64-bit values', () => {
   assert.equal(compare(larger, larger, true), 0);
   assert.equal(compare('', larger, true), 1);
   assert.equal(compare('', larger, false), -1);
+});
+
+test('empty fact placeholder sorts as an empty cell', () => {
+  const options = load();
+  const cell = (name, text) => ({ classList: { contains: (other) => other === name }, textContent: text });
+  const empty = options.textExtraction(cell('empty', 'nothing'));
+  assert.equal(empty, '');
+  assert.equal(options.textExtraction(cell('', '1735689600000000001')), '1735689600000000001');
+  assert.equal(options.textSorter[1](empty, '1735689600000000001', true), 1);
+  assert.equal(options.textSorter[1](empty, '1735689600000000001', false), -1);
 });
