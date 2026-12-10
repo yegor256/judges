@@ -43,6 +43,7 @@ class Judges::Impex
   # @return [Factbase] The imported factbase, or empty factbase if file
   #   doesn't exist and strict is false
   # @raise [RuntimeError] If file doesn't exist and strict is true
+  # @yieldparam [String] bytes The bytes that were imported, if a file was read
   # @example Import with strict mode (default)
   #   fb = impex.import # Raises error if file missing
   # @example Import with non-strict mode
@@ -51,7 +52,9 @@ class Judges::Impex
     fb = Factbase.new
     if File.exist?(@file) && !File.directory?(@file)
       elapsed(@loog, level: Logger::INFO) do
-        fb.import(File.binread(@file))
+        bytes = File.binread(@file)
+        fb.import(bytes)
+        yield(bytes) if block_given?
         throw(:"The factbase imported from #{@file.to_rel} (#{File.size(@file)} bytes, #{fb.size} facts)")
       end
     else
