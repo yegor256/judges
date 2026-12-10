@@ -90,6 +90,22 @@ class TestEval < Minitest::Test
     end
   end
 
+  def test_logs_fact_operations_when_enabled
+    Dir.mktmpdir do |d|
+      loog = Loog::Buffer.new
+      Judges::Eval.new(loog).run({ 'log' => true }, [File.join(d, 'base.fb'), '$fb.insert.foo = 42'])
+      assert_includes(loog.to_s, "Set 'foo' to 42 (Integer)")
+    end
+  end
+
+  def test_omits_fact_operation_logs_when_disabled
+    Dir.mktmpdir do |d|
+      loog = Loog::Buffer.new
+      Judges::Eval.new(loog).run({ 'log' => false }, [File.join(d, 'base.fb'), '$fb.insert.foo = 42'])
+      refute_includes(loog.to_s, "Set 'foo' to 42 (Integer)")
+    end
+  end
+
   def test_reports_script_error_with_expression_name
     Dir.mktmpdir do |d|
       expr = "require 'no_such_file_anywhere'"
