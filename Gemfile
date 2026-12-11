@@ -7,7 +7,7 @@ source 'https://rubygems.org'
 gemspec
 
 gem 'cucumber', '~>12.0', require: false
-gem 'diff-lcs', '2.0.0', require: false
+gem 'diff-lcs', '2.1.0', require: false
 gem 'ferrum', '~>1.0', require: false
 gem 'minitest', '~>6.0', require: false
 gem 'minitest-mock', '~>5.27', require: false
@@ -27,5 +27,5 @@ gem 'rubocop-rake', '~>0.7', require: false
 gem 'simplecov', '~>1.0', require: false
 gem 'simplecov-cobertura', '~>4.0', require: false
 gem 'w3c_validators', '~>1.3', require: false
-gem 'webmock', '~>4.0', require: false
-gem 'yard', '0.9.45', require: false
+gem 'webmock', '~>5.0', require: false
+gem 'yard', '0.9.46', require: false
