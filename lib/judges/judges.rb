@@ -58,6 +58,9 @@ class Judges::Judges
     d = File.absolute_path(File.join(@dir, name))
     raise(StandardError, "Judge #{name} doesn't exist in #{@dir}") unless File.exist?(d)
     raise(StandardError, "Judge #{name} is a file, while a directory is expected") unless File.directory?(d)
+    unless File.dirname(d) == File.absolute_path(@dir)
+      raise(ArgumentError, "Judge #{name} must be a direct subdirectory of #{@dir.to_rel}")
+    end
     s = script(d)
     raise(StandardError, "Judge #{name} has no #{File.basename(s)} inside") unless File.exist?(s)
     Judges::Judge.new(d, @lib, @loog, epoch: @epoch)
