@@ -322,4 +322,51 @@ class TestJudges < Minitest::Test
       'The directory is nil'
     )
   end
+
+  def test_refuses_traversal_outside_directory
+    Dir.mktmpdir do |d|
+      inner = File.join(d, 'judges')
+      save_it(File.join(inner, 'inside/inside.rb'), 'puts 1')
+      save_it(File.join(d, 'outside/outside.rb'), 'puts 2')
+      assert_includes(
+        assert_raises(ArgumentError) do
+          Judges::Judges.new(inner, nil, Loog::NULL).get('../outside')
+        end.message,
+        'direct subdirectory'
+      )
+    end
+  end
+
+  def test_refuses_nested_subdirectory_in_get
+    Dir.mktmpdir do |d|
+      save_it(File.join(d, 'a/nested/nested.rb'), 'puts 1')
+      assert_includes(
+        assert_raises(ArgumentError) do
+          Judges::Judges.new(d, nil, Loog::NULL).get('a/nested')
+        end.message,
+        'direct subdirectory'
+      )
+    end
+  end
+
+  def test_refuses_dot_and_parent_in_get
+    Dir.mktmpdir do |d|
+      save_it(File.join(d, 'a/a.rb'), 'puts 1')
+      js = Judges::Judges.new(d, nil, Loog::NULL)
+      ['.', '..', ''].each do |name|
+        assert_raises(ArgumentError) { js.get(name) }
+      end
+    end
+  end
+
+  def test_rejects_escaped_subpath_in_get
+    Dir.mktmpdir do |d|
+      inner = File.join(d, 'judges')
+      save_it(File.join(inner, 'alpha/alpha.rb'), 'puts 1')
+      save_it(File.join(d, 'escape/escape.rb'), 'puts 2')
+      js = Judges::Judges.new(inner, nil, Loog::NULL)
+      assert_equal('alpha', js.get('alpha/').name)
+      assert_raises(ArgumentError) { js.get('alpha/../../escape') }
+    end
+  end
 end
