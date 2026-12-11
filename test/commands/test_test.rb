@@ -195,6 +195,38 @@ class TestTest < Minitest::Test
     end
   end
 
+  def test_preserves_pack_environment
+    key = 'JUDGES_AFTER_PACK_MODE'
+    previous = ENV.fetch(key, nil)
+    ENV[key] = 'original'
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), '')
+      save_it(File.join(dir, 'foo/a.yml'), "after: [set.rb, check.rb]\n")
+      save_it(File.join(dir, 'foo/set.rb'), "ENV['#{key}'] = 'temporary'")
+      save_it(File.join(dir, 'foo/check.rb'), "raise unless ENV['#{key}'] == 'temporary'")
+      save_it(File.join(dir, 'foo/b.yml'), "after: [verify.rb]\n")
+      save_it(File.join(dir, 'foo/verify.rb'), "raise unless ENV['#{key}'] == 'original'")
+      Judges::Test.new(Loog::NULL).run({}, [dir])
+      assert_equal('original', ENV.fetch(key))
+    end
+  ensure
+    ENV[key] = previous
+  end
+
+  def test_restores_environment_on_failure
+    key = 'JUDGES_AFTER_PACK_MODE'
+    previous = ENV.delete(key)
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), '')
+      save_it(File.join(dir, 'foo/a.yml'), "after: [broken.rb]\n")
+      save_it(File.join(dir, 'foo/broken.rb'), "ENV['#{key}'] = 'temporary'\nraise 'broken assertion'")
+      assert_raises(StandardError) { Judges::Test.new(Loog::NULL).run({}, [dir]) }
+      refute(ENV.key?(key), 'the failing assertion left its environment variable behind')
+    end
+  ensure
+    ENV[key] = previous
+  end
+
   def test_assert_once_honored
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.foo = 42')
