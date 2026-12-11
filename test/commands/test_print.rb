@@ -207,6 +207,18 @@ class TestPrint < Minitest::Test
     assert_equal('w50', cols.last['class'], 'Last col should have class="w50"')
   end
 
+  def test_creates_nested_output_directories
+    Dir.mktmpdir do |dir|
+      source = File.join(dir, 'base.fb')
+      fb = Factbase.new
+      fb.insert.what = 'alpha'
+      File.binwrite(source, fb.export)
+      output = File.join(dir, 'build', 'reports', 'report.json')
+      Judges::Print.new(Loog::NULL).run({ 'format' => 'json' }, [source, output])
+      assert_equal([{ 'what' => 'alpha' }], JSON.parse(File.read(output)))
+    end
+  end
+
   def test_refuses_an_unknown_format
     Dir.mktmpdir do |d|
       f = File.join(d, 'base.fb')
