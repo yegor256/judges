@@ -422,4 +422,57 @@ class TestPrint < Minitest::Test
       )
     end
   end
+
+  def test_rejects_directory_as_cache_sidecar
+    Dir.mktmpdir do |d|
+      source = File.join(d, 'base.fb')
+      fb = Factbase.new
+      fb.insert.what = 'kept'
+      File.binwrite(source, fb.export)
+      output = File.join(d, 'report.yaml')
+      sidecar = "#{output}.judges-options"
+      FileUtils.mkdir_p(sidecar)
+      marker = File.join(sidecar, 'keep.txt')
+      File.write(marker, 'untouched')
+      [false, true].each do |force|
+        err =
+          assert_raises(ArgumentError) do
+            Judges::Print.new(Loog::NULL).run({ 'format' => 'yaml', 'force' => force }, [source, output])
+          end
+        assert_includes(err.message, 'cache sidecar')
+        assert_includes(err.message, 'directory')
+        refute_path_exists(output)
+        assert_path_exists(marker)
+      end
+    end
+  end
+
+  def test_rejects_directory_sidecar_before_importing
+    Dir.mktmpdir do |d|
+      output = File.join(d, 'report.yaml')
+      FileUtils.mkdir_p("#{output}.judges-options")
+      assert_raises(ArgumentError) do
+        Judges::Print.new(Loog::NULL).run({ 'format' => 'yaml' }, [File.join(d, 'missing.fb'), output])
+      end
+      refute_path_exists(output)
+    end
+  end
+
+  def test_rejects_linked_sidecar_directory
+    skip('Creating symbolic links requires extra privileges on Windows') if OS.windows?
+    Dir.mktmpdir do |d|
+      source = File.join(d, 'base.fb')
+      fb = Factbase.new
+      fb.insert.what = 'kept'
+      File.binwrite(source, fb.export)
+      output = File.join(d, 'report.yaml')
+      dir = File.join(d, 'sidecar_dir')
+      FileUtils.mkdir_p(dir)
+      File.symlink(dir, "#{output}.judges-options")
+      assert_raises(ArgumentError) do
+        Judges::Print.new(Loog::NULL).run({ 'format' => 'yaml' }, [source, output])
+      end
+      refute_path_exists(output)
+    end
+  end
 end

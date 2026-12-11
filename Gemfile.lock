@@ -75,8 +75,8 @@ GEM
     cucumber-query (16.4.0)
       cucumber-messages (>= 34.1, < 36)
     cucumber-tag-expressions (11.2.0)
-    decoor (0.1.0)
-    diff-lcs (2.0.0)
+    decoor (0.1.1)
+    diff-lcs (2.1.0)
     drb (2.2.3)
     elapsed (0.3.2)
       loog (~> 0.6)
@@ -211,7 +211,7 @@ GEM
       tsort
     regexp_parser (2.13.4)
     retries (0.0.5)
-    rexml (3.4.4)
+    rexml (3.4.7)
     rubocop (1.93.0)
       json (>= 2.3)
       language_server-protocol (~> 3.17.0.2)
@@ -271,9 +271,10 @@ GEM
       json (>= 1.8)
       nokogiri (~> 1.6)
       rexml (~> 3.2)
-    webmock (4.1.0)
+    webmock (5.1.0)
       addressable (>= 2.8.0)
       crack (>= 0.4.6)
+      diff-lcs (>= 1.3, < 3)
       hashdiff (>= 0.4.0, < 2.0.0)
     websocket-driver (0.9.2)
       base64
@@ -281,7 +282,7 @@ GEM
     websocket-extensions (0.3.0)
     win32ole (1.9.3)
     yaml (0.4.0)
-    yard (0.9.45)
+    yard (0.9.46)
 
 PLATFORMS
   aarch64-linux-gnu
@@ -296,7 +297,7 @@ PLATFORMS
 
 DEPENDENCIES
   cucumber (~> 12.0)
-  diff-lcs (= 2.0.0)
+  diff-lcs (= 2.1.0)
   ferrum (~> 1.0)
   judges!
   minitest (~> 6.0)
@@ -317,8 +318,8 @@ DEPENDENCIES
   simplecov (~> 1.0)
   simplecov-cobertura (~> 4.0)
   w3c_validators (~> 1.3)
-  webmock (~> 4.0)
-  yard (= 0.9.45)
+  webmock (~> 5.0)
+  yard (= 0.9.46)
 
 BUNDLED WITH
   4.0.24
