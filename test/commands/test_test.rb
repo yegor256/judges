@@ -531,4 +531,26 @@ class TestTest < Minitest::Test
       end
     end
   end
+
+  def test_runs_tests_under_brackets
+    Dir.mktmpdir do |d|
+      root = File.join(d, 'pack[1]', 'judges')
+      save_it(File.join(root, 'foo/foo.rb'), '$fb.insert.bar = 1')
+      save_it(File.join(root, 'foo/check.yml'), "expected:\n  - /fb/f[bar=1]\n")
+      loog = Loog::Buffer.new
+      Judges::Test.new(loog).run({}, [root])
+      assert_includes(loog.to_s, '1 tests passed')
+    end
+  end
+
+  def test_rejects_misplaced_under_brackets
+    Dir.mktmpdir do |d|
+      root = File.join(d, 'pack[2]', 'judges')
+      save_it(File.join(root, 'broken/other.rb'), '$fb.insert.bar = 1')
+      assert_includes(
+        assert_raises(StandardError) { Judges::Test.new(Loog::NULL).run({}, [root]) }.message,
+        'broken/broken.rb is absent'
+      )
+    end
+  end
 end
