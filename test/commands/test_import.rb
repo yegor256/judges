@@ -128,4 +128,48 @@ class TestImport < Minitest::Test
       refute_path_exists(file)
     end
   end
+
+  def test_refuses_identical_input_and_output
+    Dir.mktmpdir do |d|
+      yaml = File.join(d, 'data.yml')
+      original = "- foo: 42\n"
+      File.write(yaml, original)
+      assert_includes(
+        assert_raises(ArgumentError) do
+          Judges::Import.new(Loog::NULL).run({}, [yaml, File.join(d, '.', 'data.yml')])
+        end.message,
+        'input YAML'
+      )
+      assert_equal(original, File.read(yaml))
+    end
+  end
+
+  def test_refuses_hard_linked_input_and_output
+    Dir.mktmpdir do |d|
+      yaml = File.join(d, 'data.yml')
+      linked = File.join(d, 'alias.yml')
+      original = "- foo: 42\n"
+      File.write(yaml, original)
+      File.link(yaml, linked)
+      assert_raises(ArgumentError) do
+        Judges::Import.new(Loog::NULL).run({}, [yaml, linked])
+      end
+      assert_equal(original, File.read(yaml))
+    end
+  end
+
+  def test_refuses_directory_output_upfront
+    Dir.mktmpdir do |d|
+      yaml = File.join(d, 'broken.yml')
+      File.write(yaml, "not: [valid\n")
+      out = File.join(d, 'existing')
+      FileUtils.mkdir_p(out)
+      assert_includes(
+        assert_raises(ArgumentError) do
+          Judges::Import.new(Loog::NULL).run({}, [yaml, out])
+        end.message,
+        'directory'
+      )
+    end
+  end
 end
