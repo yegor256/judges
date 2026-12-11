@@ -62,7 +62,6 @@ class Judges::Judge
   # @param [Judges::Options] options Command-line options object
   # @return [nil] Nothing
   # @raise [RuntimeError] If the lib directory doesn't exist, the script can't be loaded, or execution fails
-  # rubocop:disable-next Metrics/MethodLength
   def run(fb, global, local, options)
     $fb = fb
     $judge = File.basename(@dir)
@@ -73,40 +72,10 @@ class Judges::Judge
     $local = local
     $epoch = @epoch
     $kickoff = Time.now
-    unless @lib.nil?
-      raise(StandardError, "Lib dir #{@lib.to_rel} is absent") unless File.exist?(@lib)
-      raise(StandardError, "Lib #{@lib.to_rel} is not a directory") unless File.directory?(@lib)
-      Dir.glob('*.rb', base: @lib).sort.each do |f|
-        require_relative(File.absolute_path(File.join(@lib, f)))
-      end
-    end
+    libraries
     s = File.join(@dir, script)
     raise(StandardError, "Can't load '#{s}'") unless File.exist?(s)
-    env = ENV.to_h
-    options.to_h.each do |k, v|
-      n = k.to_s
-      if RESERVED.include?(n)
-        @loog.warn("The #{n} option is not copied into ENV, this name is reserved")
-        next
-      end
-      ENV.store(n, v.to_s)
-    end
-    elapsed(@loog, good: "#{$judge} completed", level: Logger::INFO) do
-      load(s, true)
-      nil
-      # rubocop:disable Lint/RescueException
-    rescue Exception => e
-      # rubocop:enable Lint/RescueException
-      raise(e) if e.is_a?(RuntimeError) && e.message == 'skip'
-      e = Judges::PrettyException.new(e) if e.is_a?(Octokit::ServerError)
-      @loog.error(Backtrace.new(e))
-      raise(e) if e.is_a?(StandardError)
-      raise(e) if e.is_a?(Timeout::ExitException)
-      raise(StandardError, "#{e.message} (#{e.class.name})")
-    ensure
-      $fb = $judge = $options = $loog = $epoch = $kickoff = nil
-      ENV.replace(env)
-    end
+    execute(s, options, ENV.to_h)
   end
 
   # Returns the name of the judge.
@@ -140,5 +109,49 @@ class Judges::Judge
   # @return [Array<String>] Array of absolute paths to all .yml files in the judge directory
   def tests
     Dir.glob('*.yml', base: @dir).sort.map { |f| File.join(@dir, f) }
+  end
+
+  private
+
+  def libraries
+    return if @lib.nil?
+    raise(StandardError, "Lib dir #{@lib.to_rel} is absent") unless File.exist?(@lib)
+    raise(StandardError, "Lib #{@lib.to_rel} is not a directory") unless File.directory?(@lib)
+    Dir.glob('*.rb', base: @lib).sort.each { |f| require_relative(File.absolute_path(File.join(@lib, f))) }
+  end
+
+  def environment(options)
+    options.to_h.each do |k, v|
+      n = k.to_s
+      if RESERVED.include?(n)
+        @loog.warn("The #{n} option is not copied into ENV, this name is reserved")
+        next
+      end
+      ENV.store(n, v.to_s)
+    end
+  end
+
+  def execute(path, options, env)
+    environment(options)
+    skipped = nil
+    elapsed(@loog, good: "#{$judge} completed", level: Logger::INFO) do
+      load(path, true)
+      nil
+      # rubocop:disable Lint/RescueException
+    rescue Exception => e
+      # rubocop:enable Lint/RescueException
+      if (e.is_a?(RuntimeError) && e.message == 'skip') || e.is_a?(Judges::Skip)
+        skipped = Judges::Skip.new(e.message)
+        throw(:"👍 #{$judge} skipped")
+      end
+      e = Judges::PrettyException.new(e) if e.is_a?(Octokit::ServerError)
+      @loog.error(Backtrace.new(e))
+      raise(e) if e.is_a?(StandardError) || e.is_a?(Timeout::ExitException)
+      raise(StandardError, "#{e.message} (#{e.class.name})")
+    ensure
+      $fb = $judge = $options = $loog = $epoch = $kickoff = nil
+      ENV.replace(env)
+    end
+    raise(skipped) if skipped
   end
 end
