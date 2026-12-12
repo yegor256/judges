@@ -247,6 +247,7 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
     elapsed(@loog, level: Logger::INFO) do
       impact =
         one_judge(opts, fb, judge, global, options, errors) do |delta|
+          impact = delta unless delta.zero?
           churn.append(delta.inserted, delta.deleted, delta.added)
         end
       throw(:"👍 The '#{judge.name}' judge made zero changes to #{fb.size} facts") if impact.zero?
