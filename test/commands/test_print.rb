@@ -114,6 +114,29 @@ class TestPrint < Minitest::Test
     end
   end
 
+  def test_marks_integer_columns
+    fb = Factbase.new
+    big = (2**60) + 1
+    fb.insert.then do |f|
+      f.stamp = big
+      f.mixed = 1
+      f.tags = 2
+      f.tags = 3
+    end
+    fb.insert.mixed = 'pending'
+    Dir.mktmpdir do |dir|
+      src = File.join(dir, 'numbers.fb')
+      out = File.join(dir, 'numbers.html')
+      File.binwrite(src, fb.export)
+      Judges::Print.new(Loog::NULL).run(
+        { 'format' => 'html', 'columns' => 'stamp,mixed,tags', 'offline' => true }, [src, out]
+      )
+      html = Nokogiri::HTML(File.read(out))
+      assert_equal(['stamp'], html.css('th[data-value-type="integer"]').map(&:text))
+      assert_equal(big.to_s, html.at_css('td:first-child span.I').text)
+    end
+  end
+
   def test_print_to_html
     WebMock.disable_net_connect!
     stub_request(:get, 'https://yegor256.github.io/judges/assets/index.css').to_return(body: 'nothing')
