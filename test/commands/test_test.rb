@@ -13,6 +13,18 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class TestTest < Minitest::Test
+  def test_runs_pack_with_quoted_false_skip
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), '$fb.insert.what = "tested"')
+      save_it(File.join(dir, 'foo/active.yml'), "skip: 'false'\nexpected:\n  - /fb/f[what='missing']")
+      save_it(File.join(dir, 'foo/control.yml'), "skip: false\nexpected:\n  - /fb/f[what='tested']")
+      loog = Loog::Buffer.new
+      assert_raises(StandardError) { Judges::Test.new(loog).run({}, [dir]) }
+      assert_match(%r{foo/active\s+\S+\s+ERROR}, loog.to_s)
+      assert_match(%r{foo/control\s+\S+\s+OK}, loog.to_s)
+    end
+  end
+
   def test_positive
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), '$fb.query("(eq foo 42)").each { |f| f.bar = 4 }')
