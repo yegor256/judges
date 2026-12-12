@@ -141,7 +141,9 @@ class Judges::Test
   end
 
   def run_single_test(judge, buf, opts, judges, yaml, badge)
-    raise(ArgumentError, 'The runs value must be at least 1') if (opts['runs'] || yaml['runs'] || 1) < 1
+    runs = opts['runs'] || yaml['runs'] || 1
+    raise(ArgumentError, 'The runs value must be at least 1') if runs < 1
+    raise(ArgumentError, 'The runs value must be a whole number') unless Integer(runs, exception: false) == runs
     timeout = yaml['timeout']
     if timeout.is_a?(Numeric) && !timeout.finite?
       raise(ArgumentError, "A finite timeout is expected, but #{timeout.inspect} provided")
@@ -152,10 +154,9 @@ class Judges::Test
     yaml['before']&.each do |n|
       j = judges.get(n).with_loog(buf)
       buf.info("Running #{j.script} judge as a pre-condition...")
-      test_one(fb, opts, j, n, yaml, global:, assert: false)
+      test_one(fb, opts, j, n, yaml, global:, runs:, assert: false)
     end
-    tname = badge.split('/').last
-    test_one(fb, opts, judge, tname, yaml, global:)
+    test_one(fb, opts, judge, badge.split('/').last, yaml, global:, runs:)
     run_after_assertions(judge, buf, fb, yaml)
     1
   end
@@ -240,11 +241,11 @@ class Judges::Test
   # @param [String] tname The name of the test pack without .yml, or the name of the judge for a before judge
   # @param [Hash] yaml The YAML to be tested
   # @param [Hash] global The global hash, shared by all judges of the test
+  # @param [Integer] runs Number of times to execute the judge
   # @param [Boolean] assert Whether to check the expected XPaths after the runs
   # @return [Range] The range of runs that were made
-  def test_one(fb, opts, judge, tname, yaml, global:, assert: true)
+  def test_one(fb, opts, judge, tname, yaml, global:, runs:, assert: true)
     options = Judges::Options.new(opts['option']) + Judges::Options.new(yaml['options'])
-    runs = opts['runs'] || yaml['runs'] || 1
     timeout = yaml['timeout']
     (1..runs).each do |r|
       fbx = fb
