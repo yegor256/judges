@@ -111,7 +111,7 @@ class Judges::Test
       visible << "  #{judge.name}/#{tname}"
       next unless include?(opts, judge.name, tname)
       badge = "#{judge.name}/#{tname}"
-      start = Time.now
+      start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       begin
         yaml = YAML.load_file(f, permitted_classes: [Time])
         next if skip_test?(buf, f, yaml, opts)
@@ -122,7 +122,7 @@ class Judges::Test
         @loog.warn(Backtrace.new(e))
         errors << badge
       ensure
-        times[badge] = Time.now - start
+        times[badge] = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
       end
     end
     count
