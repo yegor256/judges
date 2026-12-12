@@ -117,4 +117,48 @@ class TestEval < Minitest::Test
   ensure
     $fb = previous
   end
+
+  def test_isolates_eval_from_impex_local
+    Dir.mktmpdir do |d|
+      file = File.join(d, 'base.fb')
+      Judges::Eval.new(Loog::NULL).run({}, [file, 'impex = nil; $fb.insert.foo = 7'])
+      fb = Factbase.new
+      fb.import(File.binread(file))
+      assert_equal(7, fb.query('(always)').each.first.foo)
+    end
+  end
+
+  def test_isolates_eval_from_run_locals
+    previous = $fb
+    sentinel = Object.new
+    $fb = sentinel
+    Dir.mktmpdir do |d|
+      file = File.join(d, 'base.fb')
+      Judges::Eval.new(Loog::NULL).run({}, [file, 'previous = nil; opts = nil; args = nil; $fb.insert.bar = 9'])
+      assert_same(sentinel, $fb)
+      fb = Factbase.new
+      fb.import(File.binread(file))
+      assert_equal(9, fb.query('(always)').each.first.bar)
+    end
+  ensure
+    $fb = previous
+  end
+
+  def test_isolates_eval_from_instance_state
+    Dir.mktmpdir do |d|
+      loog = Loog::Buffer.new
+      Judges::Eval.new(loog).run({}, [File.join(d, 'base.fb'), '@loog = nil; $fb.insert.baz = 11'])
+      assert_includes(loog.to_s, 'Evaluated successfully')
+    end
+  end
+
+  def test_allows_local_variables_inside_eval
+    Dir.mktmpdir do |d|
+      file = File.join(d, 'base.fb')
+      Judges::Eval.new(Loog::NULL).run({}, [file, 'x = 42; $fb.insert.val = x'])
+      fb = Factbase.new
+      fb.import(File.binread(file))
+      assert_equal(42, fb.query('(always)').each.first.val)
+    end
+  end
 end
