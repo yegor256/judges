@@ -288,7 +288,7 @@ class Judges::Test
 
   def assert(judge, tname, fb, yaml)
     xpaths = yaml['expected']
-    return if xpaths.nil?
+    return if xpaths.nil? || xpaths == []
     xml = Nokogiri::XML.parse(Factbase::ToXML.new(fb).xml)
     xpaths.each do |xp|
       raise(StandardError, "#{judge.name}/#{tname} doesn't match '#{xp}':\n#{xml}") if xml.xpath(xp).empty?
