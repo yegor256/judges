@@ -160,16 +160,15 @@ class TestDownload < Minitest::Test
     stub_request(:get, 'http://example.org/durable-find?file=missing.txt&pname=notfound').to_return(status: 404)
     Dir.mktmpdir do |d|
       file = File.join(d, 'missing.txt')
-      Judges::Download.new(Loog::NULL).run(
-        {
-          'token' => '000',
-          'host' => 'example.org',
-          'port' => 80,
-          'ssl' => false
-        },
-        ['notfound', file]
-      )
+      download = Judges::Download.new(Loog::NULL)
+      opts = { 'token' => '000', 'host' => 'example.org', 'port' => 80, 'ssl' => false }
+      download.run(opts, ['notfound', file])
       refute_path_exists(file)
+      original = 'local copy'
+      File.binwrite(file, original)
+      download.run(opts, ['notfound', file])
+      assert_path_exists(file)
+      assert_equal(original, File.binread(file))
     end
   end
 
