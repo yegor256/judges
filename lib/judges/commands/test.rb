@@ -175,8 +175,7 @@ class Judges::Test
           load(File.join(judge.dir, rb), true)
         end
       ensure
-        $fb = previous[0]
-        $loog = previous[1]
+        $fb, $loog = previous
       end
     end
   end
@@ -293,5 +292,6 @@ class Judges::Test
     xpaths.each do |xp|
       raise(StandardError, "#{judge.name}/#{tname} doesn't match '#{xp}':\n#{xml}") if xml.xpath(xp).empty?
     end
+    raise(StandardError, "Invalid XML: #{xml.errors.first}") if xml.errors.any?(&:fatal?) && !yaml['expected'].empty?
   end
 end
