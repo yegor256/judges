@@ -94,6 +94,34 @@ class TestImport < Minitest::Test
     end
   end
 
+  def test_refuses_duplicate_properties
+    Dir.mktmpdir do |d|
+      yaml = File.join(d, 'input.yml')
+      file = File.join(d, 'base.fb')
+      save_it(yaml, "- tag: first\n- tag: second\n  'tag': third\n")
+      error =
+        assert_raises(ArgumentError) do
+          Judges::Import.new(Loog::NULL).run({}, [yaml, file])
+        end
+      assert_includes(error.message, 'input.yml')
+      assert_includes(error.message, 'fact #1')
+      assert_includes(error.message, 'tag')
+      refute_path_exists(file)
+    end
+  end
+
+  def test_checks_each_fact_separately
+    Dir.mktmpdir do |d|
+      yaml = File.join(d, 'input.yml')
+      file = File.join(d, 'base.fb')
+      save_it(yaml, "- tag: first\n- tag: second\n")
+      Judges::Import.new(Loog::NULL).run({}, [yaml, file])
+      fb = Factbase.new
+      fb.import(File.binread(file))
+      assert_equal(%w[first second], fb.query('(always)').map(&:tag).sort)
+    end
+  end
+
   def test_refuses_a_directory_as_yaml
     Dir.mktmpdir do |d|
       dir = File.join(d, 'input.yml')
