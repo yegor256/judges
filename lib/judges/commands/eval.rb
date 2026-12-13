@@ -37,12 +37,15 @@ class Judges::Eval
           require('factbase/logged')
           $fb = Factbase::Logged.new($fb, @loog)
         end
+        directory = Dir.pwd
         begin
           eval(args[1], TOPLEVEL_BINDING.dup) # rubocop:disable Security/Eval
         rescue SyntaxError => e
           raise(StandardError, "The expression #{args[1].inspect} is not valid Ruby: #{e.message}", cause: e)
         rescue ScriptError => e
           raise(StandardError, "The expression #{args[1].inspect} failed: #{e.message}", cause: e)
+        ensure
+          Dir.chdir(directory) unless File.identical?(directory, '.')
         end
         impex.export($fb)
         throw(:'👍 Evaluated successfully')
