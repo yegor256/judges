@@ -272,11 +272,8 @@ class Judges::Test
   end
 
   def capture(fbx, judge, options, timeout, global)
-    if timeout
-      Timeout.timeout(timeout) { judge.run(fbx, global, {}, options) }
-    else
-      judge.run(fbx, global, {}, options)
-    end
+    cwd = Dir.pwd
+    Timeout.timeout(timeout || nil) { judge.run(fbx, global, {}, options) }
     nil
   rescue Timeout::Error
     raise(StandardError, "Test timed out after #{timeout} seconds")
@@ -284,6 +281,8 @@ class Judges::Test
   rescue Exception => e
     # rubocop:enable Lint/RescueException
     e
+  ensure
+    Dir.chdir(cwd) if cwd && !File.identical?('.', cwd)
   end
 
   def assert(judge, tname, fb, yaml)

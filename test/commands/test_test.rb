@@ -135,6 +135,23 @@ class TestTest < Minitest::Test
     end
   end
 
+  def test_finds_second_prerequisite_after_chdir
+    Dir.mktmpdir do |dir|
+      cwd = Dir.pwd
+      begin
+        Dir.chdir(dir)
+        save_it('judges/move/move.rb', 'Dir.chdir(__dir__)')
+        save_it('judges/check/check.rb', '$fb.insert.value = 7')
+        save_it('judges/suite/suite.rb', '1')
+        save_it('judges/suite/check.yml', "before: [move, check]\nexpected:\n  - /fb/f[value='7']\n")
+        Judges::Test.new(Loog::NULL).run({ 'judge' => ['suite'] }, ['judges'])
+        assert(File.identical?('.', dir))
+      ensure
+        Dir.chdir(cwd)
+      end
+    end
+  end
+
   def test_with_before
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'first/first.rb'), 'x = $fb.size; $fb.insert.foo = x')
