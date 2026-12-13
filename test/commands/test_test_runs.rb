@@ -12,6 +12,25 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class TestTestRuns < Minitest::Test
+  def test_refuses_partial_repeat_counts
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), '$fb.insert.what = "tested"')
+      pack = File.join(dir, 'foo/simple.yml')
+      invalid = ['2.5', "'2 copies'"]
+      (invalid + ["'02'", '2.0']).each do |repeat|
+        save_it(pack, "repeat: #{repeat}\ninput:\n  - num: 1\nexpected:\n  - /fb[count(f)=3]")
+        loog = Loog::Buffer.new
+        if invalid.include?(repeat)
+          assert_raises(StandardError) { Judges::Test.new(loog).run({}, [dir]) }
+          assert_includes(loog.to_s, 'whole number for repeat')
+        else
+          Judges::Test.new(loog).run({}, [dir])
+          assert_includes(loog.to_s, '1 tests passed')
+        end
+      end
+    end
+  end
+
   def test_refuses_nonpositive_runs
     [0, -1].product([true, false]).each do |runs, cli|
       Dir.mktmpdir do |dir|

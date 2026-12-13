@@ -211,9 +211,7 @@ class Judges::Test
   def prepare(fb, yaml)
     id = 1
     inputs = yaml['input']
-    repeat = yaml['repeat']&.to_i || 1
-    raise(ArgumentError, 'The repeat value must be at least 1') if repeat < 1
-    repeat.times do
+    repetitions(yaml['repeat']).times do
       inputs&.each do |i|
         f = fb.insert
         i.each do |k, vv|
@@ -221,16 +219,19 @@ class Judges::Test
             vv = id
             id += 1
           end
-          if vv.is_a?(Array)
-            vv.each do |v|
-              f.public_send(:"#{k}=", v)
-            end
-          else
-            f.public_send(:"#{k}=", vv)
-          end
+          (vv.is_a?(Array) ? vv : [vv]).each { |v| f.public_send(:"#{k}=", v) }
         end
       end
     end
+  end
+
+  def repetitions(value)
+    return 1 if value.nil?
+    count = value.is_a?(String) ? Integer(value, 10, exception: false) : Integer(value, exception: false)
+    invalid = count.nil? || (value.is_a?(Numeric) && count != value)
+    raise(ArgumentError, "Expected a whole number for repeat, got #{value.inspect}") if invalid
+    raise(ArgumentError, 'The repeat value must be at least 1') if count < 1
+    count
   end
 
   # Test a single test in a single judge and raise exception if the test fails.
