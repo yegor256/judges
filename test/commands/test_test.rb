@@ -519,6 +519,20 @@ class TestTest < Minitest::Test
     end
   end
 
+  def test_checks_each_run_for_quoted_false
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'sample/sample.rb'), '$fb.insert.value = 42')
+      pack = File.join(dir, 'sample/twice.yml')
+      yaml = "runs: 2\nexpected:\n  - /fb[count(f)=2]\n"
+      save_it(pack, "#{yaml}assert_once: 'true'\n")
+      Judges::Test.new(Loog::NULL).run({}, [dir])
+      save_it(pack, "#{yaml}assert_once: 'false'\n")
+      log = Loog::Buffer.new
+      assert_raises(StandardError) { Judges::Test.new(log).run({}, [dir]) }
+      assert_includes(log.to_s, "doesn't match '/fb[count(f)=2]'")
+    end
+  end
+
   def test_escapes_brackets_and_parens
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.bar = 1')

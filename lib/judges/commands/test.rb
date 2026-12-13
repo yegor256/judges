@@ -267,7 +267,7 @@ class Judges::Test
         raise(caught)
       end
       next unless assert
-      assert(judge, tname, fb, yaml) if r == runs || yaml['assert_once'].is_a?(FalseClass)
+      assert(judge, tname, fb, yaml) if r == runs || yaml['assert_once'].to_s == 'false'
     end
   end
 
