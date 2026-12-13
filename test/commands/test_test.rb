@@ -13,6 +13,19 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class TestTest < Minitest::Test
+  def test_skips_xml_for_empty_expectations
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), '$fb.insert.what = "tested"')
+      save_it(File.join(dir, 'foo/verify.rb'), 'raise "missing fact" unless $fb.size == 1')
+      save_it(File.join(dir, 'foo/pack.yml'), "expected: []\nafter: [verify.rb]")
+      loog = Loog::Buffer.new
+      Factbase::ToXML.stub(:new, ->(_) { flunk('Empty expectations must not serialize the factbase') }) do
+        Judges::Test.new(loog).run({}, [dir])
+      end
+      assert_includes(loog.to_s, '1 tests passed')
+    end
+  end
+
   def test_positive
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), '$fb.query("(eq foo 42)").each { |f| f.bar = 4 }')
