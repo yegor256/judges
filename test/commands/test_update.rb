@@ -810,6 +810,25 @@ class TestUpdate < Minitest::Test
     end
   end
 
+  def test_rechecks_churn_after_creating_the_factbase
+    skip('Creating symbolic links requires extra privileges on Windows') if Gem.win_platform?
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'sample/sample.rb'), '$fb.insert.value = 42')
+      file = File.join(dir, 'base.fb')
+      churn = File.join(dir, 'churn.txt')
+      File.symlink(file, churn)
+      assert_includes(
+        assert_raises(ArgumentError) do
+          Judges::Update.new(Loog::NULL).run({ 'churn' => churn, 'max-cycles' => 1 }, [dir, file])
+        end.message,
+        'churn'
+      )
+      fb = Factbase.new
+      fb.import(File.binread(file))
+      assert_equal(42, fb.query('(always)').first.value)
+    end
+  end
+
   def test_keeps_delete_churn_when_judge_raises
     Dir.mktmpdir do |d|
       file = File.join(d, 'base.fb')
