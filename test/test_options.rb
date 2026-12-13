@@ -125,6 +125,22 @@ class TestOptions < Minitest::Test
     assert_equal(3, opts.c)
   end
 
+  def test_keeps_options_after_editing_hash
+    options = Judges::Options.new(%w[mode=dry limit=7])
+    snapshot = options.to_h
+    snapshot[:MODE].replace('live')
+    snapshot.delete(:LIMIT)
+    snapshot[:EXTRA] = 'added'
+    assert_equal({ MODE: 'dry', LIMIT: 7 }, options.to_h)
+    assert_equal(7, options.limit)
+  end
+
+  def test_keeps_options_after_editing_a_string_value
+    options = Judges::Options.new(%w[mode=dry])
+    options.mode.replace('live')
+    assert_equal('dry', options.mode)
+  end
+
   def test_merge_by_symbols
     opts = Judges::Options.new(a: 42) + Judges::Options.new(b: 7)
     assert_equal(42, opts.a, opts)
