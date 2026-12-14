@@ -32,6 +32,10 @@ class Judges::Import
     raise(ArgumentError, 'Exactly two arguments required') unless args.size == 2
     raise(StandardError, "File not found #{args[0].to_rel}") unless File.exist?(args[0])
     raise(StandardError, "The path #{args[0].to_rel} is a directory, not a file") if File.directory?(args[0])
+    raise(ArgumentError, "The output path is a directory: #{args[1].to_rel}") if File.directory?(args[1])
+    if File.exist?(args[1]) && File.identical?(args[0], args[1])
+      raise(ArgumentError, 'The output must not overwrite the input YAML')
+    end
     elapsed(@loog, level: Logger::INFO) do
       yaml = facts(args[0])
       @loog.info("YAML loaded from #{args[0].to_rel} (#{yaml.size} facts)")

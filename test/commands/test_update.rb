@@ -769,4 +769,57 @@ class TestUpdate < Minitest::Test
       refute_includes(loog.to_s, '3 judge(s) processed')
     end
   end
+
+  def test_keeps_churn_when_judge_raises
+    Dir.mktmpdir do |d|
+      save_it(File.join(d, 'alpha/alpha.rb'), '$fb.insert.foo = 1; raise "boom"')
+      file = File.join(d, 'base.fb')
+      churn = File.join(d, 'churn.txt')
+      loog = Loog::Buffer.new
+      Judges::Update.new(loog).run(
+        { 'quiet' => true, 'max-cycles' => 2, 'summary' => 'add', 'churn' => churn }, [d, file]
+      )
+      assert_includes(loog.to_s, 'Update completed in 2 cycle(s), did 2i/0d/2a')
+      assert_equal('2i/0d/2a', File.read(churn))
+      fb = Factbase.new
+      fb.import(File.binread(file))
+      assert_equal(2, fb.query('(eq what "judges-summary")').each.first.inserted)
+    end
+  end
+
+  def test_reports_churn_in_stats_on_error
+    Dir.mktmpdir do |d|
+      save_it(File.join(d, 'alpha/alpha.rb'), '$fb.insert.foo = 1; raise "boom"')
+      loog = Loog::Buffer.new
+      Judges::Update.new(loog).run(
+        { 'quiet' => true, 'max-cycles' => 1, 'statistics' => true }, [d, File.join(d, 'base.fb')]
+      )
+      assert_match(%r{alpha\s+\d\.\d{3}\s+1\s+1i/0d/1a\s+ERROR}, loog.to_s)
+    end
+  end
+
+  def test_keeps_na_in_stats_on_zero_churn_error
+    Dir.mktmpdir do |d|
+      save_it(File.join(d, 'alpha/alpha.rb'), 'raise "boom"')
+      loog = Loog::Buffer.new
+      Judges::Update.new(loog).run(
+        { 'quiet' => true, 'max-cycles' => 2, 'statistics' => true }, [d, File.join(d, 'base.fb')]
+      )
+      assert_includes(loog.to_s, 'Update completed in 1 cycle(s), did nothing')
+      assert_match(%r{alpha\s+\d\.\d{3}\s+1\s+N/A\s+ERROR}, loog.to_s)
+    end
+  end
+
+  def test_keeps_delete_churn_when_judge_raises
+    Dir.mktmpdir do |d|
+      file = File.join(d, 'base.fb')
+      fb = Factbase.new
+      fb.insert.foo = 1
+      File.binwrite(file, fb.export)
+      save_it(File.join(d, 'alpha/alpha.rb'), '$fb.query("(eq foo 1)").delete!; raise "boom"')
+      loog = Loog::Buffer.new
+      Judges::Update.new(loog).run({ 'quiet' => true, 'max-cycles' => 2 }, [d, file])
+      assert_includes(loog.to_s, 'Update completed in 2 cycle(s), did 0i/1d/0a')
+    end
+  end
 end

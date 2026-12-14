@@ -162,24 +162,22 @@ class Judges::Test
   end
 
   def run_after_assertions(judge, buf, fb, yaml)
-    yaml['after']&.each do |rb|
+    return unless yaml['after']
+    cwd = Dir.pwd
+    yaml['after'].each do |rb|
       buf.info("Running #{rb} assertion script...")
       previous = [$fb, $loog]
       begin
         $fb = fb
         $loog = buf
-        if yaml['timeout']
-          Timeout.timeout(yaml['timeout']) do
-            load(File.join(judge.dir, rb), true)
-          end
-        else
-          load(File.join(judge.dir, rb), true)
-        end
+        Timeout.timeout(yaml['timeout'] || nil) { load(File.join(judge.dir, rb), true) }
       ensure
         $fb = previous[0]
         $loog = previous[1]
       end
     end
+  ensure
+    Dir.chdir(cwd) if cwd && !File.identical?('.', cwd)
   end
 
   def print_test_summary(times, errors, tested, tests)
@@ -212,9 +210,7 @@ class Judges::Test
   def prepare(fb, yaml)
     id = 1
     inputs = yaml['input']
-    repeat = yaml['repeat']&.to_i || 1
-    raise(ArgumentError, 'The repeat value must be at least 1') if repeat < 1
-    repeat.times do
+    repetitions(yaml['repeat']).times do
       inputs&.each do |i|
         f = fb.insert
         i.each do |k, vv|
@@ -222,16 +218,19 @@ class Judges::Test
             vv = id
             id += 1
           end
-          if vv.is_a?(Array)
-            vv.each do |v|
-              f.public_send(:"#{k}=", v)
-            end
-          else
-            f.public_send(:"#{k}=", vv)
-          end
+          (vv.is_a?(Array) ? vv : [vv]).each { |v| f.public_send(:"#{k}=", v) }
         end
       end
     end
+  end
+
+  def repetitions(value)
+    return 1 if value.nil?
+    count = value.is_a?(String) ? Integer(value, 10, exception: false) : Integer(value, exception: false)
+    invalid = count.nil? || (value.is_a?(Numeric) && count != value)
+    raise(ArgumentError, "Expected a whole number for repeat, got #{value.inspect}") if invalid
+    raise(ArgumentError, 'The repeat value must be at least 1') if count < 1
+    count
   end
 
   # Test a single test in a single judge and raise exception if the test fails.
@@ -289,7 +288,7 @@ class Judges::Test
 
   def assert(judge, tname, fb, yaml)
     xpaths = yaml['expected']
-    return if xpaths.nil?
+    return if xpaths.nil? || xpaths == []
     xml = Nokogiri::XML.parse(Factbase::ToXML.new(fb).xml)
     xpaths.each do |xp|
       raise(StandardError, "#{judge.name}/#{tname} doesn't match '#{xp}':\n#{xml}") if xml.xpath(xp).empty?

@@ -15,6 +15,26 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class TestEval < Minitest::Test
+  def test_exports_to_original_directory_after_chdir
+    previous = Dir.pwd
+    Dir.mktmpdir do |dir|
+      Dir.chdir(dir)
+      Dir.mkdir('other')
+      File.binwrite('other/base.fb', 'unchanged')
+      command = Judges::Eval.new(Loog::NULL)
+      command.run({}, ['base.fb', "Dir.chdir('other'); $fb.insert.foo = 42"])
+      assert_equal(File.realpath(dir), Dir.pwd)
+      fb = Factbase.new
+      fb.import(File.binread('base.fb'))
+      assert_equal(42, fb.query('(always)').first.foo)
+      assert_equal('unchanged', File.binread('other/base.fb'))
+      assert_raises(RuntimeError) { command.run({}, ['base.fb', "Dir.chdir('other'); raise 'oops'"]) }
+      assert_equal(File.realpath(dir), Dir.pwd)
+    ensure
+      Dir.chdir(previous)
+    end
+  end
+
   def test_build_factbase_from_scratch
     Dir.mktmpdir do |d|
       file = File.join(d, 'base.fb')
@@ -90,6 +110,22 @@ class TestEval < Minitest::Test
     end
   end
 
+  def test_logs_fact_operations_when_enabled
+    Dir.mktmpdir do |d|
+      loog = Loog::Buffer.new
+      Judges::Eval.new(loog).run({ 'log' => true }, [File.join(d, 'base.fb'), '$fb.insert.foo = 42'])
+      assert_includes(loog.to_s, "Set 'foo' to 42 (Integer)")
+    end
+  end
+
+  def test_omits_fact_operation_logs_when_disabled
+    Dir.mktmpdir do |d|
+      loog = Loog::Buffer.new
+      Judges::Eval.new(loog).run({ 'log' => false }, [File.join(d, 'base.fb'), '$fb.insert.foo = 42'])
+      refute_includes(loog.to_s, "Set 'foo' to 42 (Integer)")
+    end
+  end
+
   def test_reports_script_error_with_expression_name
     Dir.mktmpdir do |d|
       expr = "require 'no_such_file_anywhere'"
@@ -116,5 +152,49 @@ class TestEval < Minitest::Test
     end
   ensure
     $fb = previous
+  end
+
+  def test_isolates_eval_from_impex_local
+    Dir.mktmpdir do |d|
+      file = File.join(d, 'base.fb')
+      Judges::Eval.new(Loog::NULL).run({}, [file, 'impex = nil; $fb.insert.foo = 7'])
+      fb = Factbase.new
+      fb.import(File.binread(file))
+      assert_equal(7, fb.query('(always)').each.first.foo)
+    end
+  end
+
+  def test_isolates_eval_from_run_locals
+    previous = $fb
+    sentinel = Object.new
+    $fb = sentinel
+    Dir.mktmpdir do |d|
+      file = File.join(d, 'base.fb')
+      Judges::Eval.new(Loog::NULL).run({}, [file, 'previous = nil; opts = nil; args = nil; $fb.insert.bar = 9'])
+      assert_same(sentinel, $fb)
+      fb = Factbase.new
+      fb.import(File.binread(file))
+      assert_equal(9, fb.query('(always)').each.first.bar)
+    end
+  ensure
+    $fb = previous
+  end
+
+  def test_isolates_eval_from_instance_state
+    Dir.mktmpdir do |d|
+      loog = Loog::Buffer.new
+      Judges::Eval.new(loog).run({}, [File.join(d, 'base.fb'), '@loog = nil; $fb.insert.baz = 11'])
+      assert_includes(loog.to_s, 'Evaluated successfully')
+    end
+  end
+
+  def test_allows_local_variables_inside_eval
+    Dir.mktmpdir do |d|
+      file = File.join(d, 'base.fb')
+      Judges::Eval.new(Loog::NULL).run({}, [file, 'x = 42; $fb.insert.val = x'])
+      fb = Factbase.new
+      fb.import(File.binread(file))
+      assert_equal(42, fb.query('(always)').each.first.val)
+    end
   end
 end
