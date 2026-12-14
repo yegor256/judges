@@ -15,6 +15,26 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class TestEval < Minitest::Test
+  def test_exports_to_original_directory_after_chdir
+    previous = Dir.pwd
+    Dir.mktmpdir do |dir|
+      Dir.chdir(dir)
+      Dir.mkdir('other')
+      File.binwrite('other/base.fb', 'unchanged')
+      command = Judges::Eval.new(Loog::NULL)
+      command.run({}, ['base.fb', "Dir.chdir('other'); $fb.insert.foo = 42"])
+      assert_equal(File.realpath(dir), Dir.pwd)
+      fb = Factbase.new
+      fb.import(File.binread('base.fb'))
+      assert_equal(42, fb.query('(always)').first.foo)
+      assert_equal('unchanged', File.binread('other/base.fb'))
+      assert_raises(RuntimeError) { command.run({}, ['base.fb', "Dir.chdir('other'); raise 'oops'"]) }
+      assert_equal(File.realpath(dir), Dir.pwd)
+    ensure
+      Dir.chdir(previous)
+    end
+  end
+
   def test_build_factbase_from_scratch
     Dir.mktmpdir do |d|
       file = File.join(d, 'base.fb')
