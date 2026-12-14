@@ -52,8 +52,7 @@ class Judges::Print
     raise(ArgumentError, "The output path is a directory: #{o.to_rel}") if File.directory?(o)
     digest = nil
     fb = Judges::Impex.new(@loog, f).import { |bytes| digest = Digest::SHA256.hexdigest(bytes) }
-    query = opts['query']
-    fb.query("(not #{query})").delete! unless query.nil? || query == '(always)'
+    filter(fb, opts['query'])
     if File.exist?(o) && File.identical?(f, o)
       raise(ArgumentError, 'The output must not overwrite the input factbase')
     end
@@ -68,6 +67,11 @@ class Judges::Print
   end
 
   private
+
+  def filter(fb, query)
+    return if query.nil? || query == '(always)'
+    fb.query("(not #{query})").delete!
+  end
 
   def write(output, sidecar, stamp, fmt, opts, fb)
     File.binwrite(output, render(fmt, opts, fb))
