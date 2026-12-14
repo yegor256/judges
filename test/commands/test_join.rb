@@ -60,6 +60,21 @@ class TestJoin < Minitest::Test
     end
   end
 
+  def test_starts_numbering_in_an_empty_factbase
+    Dir.mktmpdir do |d|
+      master = File.join(d, 'master.fb')
+      File.binwrite(master, Factbase.new.export)
+      slave = File.join(d, 'slave.fb')
+      source = Factbase.new
+      source.insert._id = 7
+      File.binwrite(slave, source.export)
+      Judges::Join.new(Loog::NULL).run({}, [master, slave])
+      joined = Factbase.new
+      joined.import(File.binread(master))
+      assert_equal([1], joined.query('(always)').first['_id'])
+    end
+  end
+
   def test_refuses_to_join_a_factbase_with_itself
     Dir.mktmpdir do |d|
       file = File.join(d, 'self.fb')
@@ -130,6 +145,49 @@ class TestJoin < Minitest::Test
       copied = fb.query('(eq foo 42)').each.to_a.first
       refute_nil(copied)
       assert_nil(copied['_id'], 'a fact with no _id must not be given one')
+    end
+  end
+
+  def test_leaves_master_untouched_when_slave_is_empty
+    Dir.mktmpdir do |d|
+      master = File.join(d, 'master.fb')
+      fb = Factbase.new
+      fb.insert.zz = 5
+      original = fb.export
+      File.binwrite(master, original)
+      stamp = Time.utc(2026, 1, 1)
+      File.utime(stamp, stamp, master)
+      slave = File.join(d, 'slave.fb')
+      File.binwrite(slave, Factbase.new.export)
+      loog = Loog::Buffer.new
+      Judges::Join.new(loog).run({}, [master, slave])
+      assert_equal(stamp, File.mtime(master))
+      assert_equal(original, File.binread(master))
+      assert_includes(loog.to_s, 'empty')
+    end
+  end
+
+  def test_refuses_empty_factbase_joined_with_itself
+    Dir.mktmpdir do |d|
+      file = File.join(d, 'empty.fb')
+      original = Factbase.new.export
+      File.binwrite(file, original)
+      assert_raises(ArgumentError) do
+        Judges::Join.new(Loog::NULL).run({}, [file, File.join(d, '.', 'empty.fb')])
+      end
+      assert_equal(original, File.binread(file))
+    end
+  end
+
+  def test_refuses_missing_master_when_slave_is_empty
+    Dir.mktmpdir do |d|
+      master = File.join(d, 'missing.fb')
+      slave = File.join(d, 'slave.fb')
+      File.binwrite(slave, Factbase.new.export)
+      assert_raises(StandardError) do
+        Judges::Join.new(Loog::NULL).run({}, [master, slave])
+      end
+      refute_path_exists(master)
     end
   end
 end

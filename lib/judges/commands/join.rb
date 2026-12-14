@@ -39,8 +39,13 @@ class Judges::Join
     slave = Judges::Impex.new(@loog, args[1])
     elapsed(@loog, level: Logger::INFO) do
       fb = master.import
-      absorb(fb, slave.import)
-      master.export(fb)
+      other = slave.import
+      if other.size.positive?
+        absorb(fb, other)
+        master.export(fb)
+      else
+        @loog.info("Nothing to join, #{args[1].to_rel} is empty")
+      end
       throw(:'👍 Two factbases joined successfully')
     end
   end

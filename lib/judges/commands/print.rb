@@ -26,6 +26,7 @@ require_relative '../../judges/impex'
 class Judges::Print
   FORMATS = %w[yaml json xml html].freeze
   OUTPUT_OPTIONS = %w[format query title columns hidden highlighted offline factbase].freeze
+  DATA_OPTIONS = %w[format query hidden factbase].freeze
 
   # Initialize.
   # @param [Loog] loog Logging facility
@@ -50,13 +51,14 @@ class Judges::Print
       o = "#{o}.#{fmt}"
     end
     raise(ArgumentError, "The output path is a directory: #{o.to_rel}") if File.directory?(o)
+    sidecar = "#{o}.judges-options"
+    raise(ArgumentError, "The cache sidecar path is a directory: #{sidecar.to_rel}") if File.directory?(sidecar)
     digest = nil
     fb = Judges::Impex.new(@loog, f).import { |bytes| digest = Digest::SHA256.hexdigest(bytes) }
     fb.query("(not #{opts['query']})").delete! unless opts['query'].nil?
     if File.exist?(o) && File.identical?(f, o)
       raise(ArgumentError, 'The output must not overwrite the input factbase')
     end
-    sidecar = "#{o}.judges-options"
     if File.exist?(sidecar) && File.identical?(f, sidecar)
       raise(ArgumentError, 'The cache sidecar must not overwrite the input factbase')
     end
@@ -101,8 +103,9 @@ class Judges::Print
   end
 
   def stamp(opts, fmt)
+    keys = fmt == 'html' ? OUTPUT_OPTIONS : DATA_OPTIONS
     Digest::SHA256.hexdigest(
-      OUTPUT_OPTIONS.map { |key| "#{key}=#{key == 'format' ? fmt : opts[key].inspect}" }.join("\n")
+      keys.map { |key| "#{key}=#{key == 'format' ? fmt : opts[key].inspect}" }.join("\n")
     )
   end
 

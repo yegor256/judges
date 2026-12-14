@@ -114,6 +114,29 @@ class TestPrint < Minitest::Test
     end
   end
 
+  def test_marks_integer_columns
+    fb = Factbase.new
+    big = (2**60) + 1
+    fb.insert.then do |f|
+      f.stamp = big
+      f.mixed = 1
+      f.tags = 2
+      f.tags = 3
+    end
+    fb.insert.mixed = 'pending'
+    Dir.mktmpdir do |dir|
+      src = File.join(dir, 'numbers.fb')
+      out = File.join(dir, 'numbers.html')
+      File.binwrite(src, fb.export)
+      Judges::Print.new(Loog::NULL).run(
+        { 'format' => 'html', 'columns' => 'stamp,mixed,tags', 'offline' => true }, [src, out]
+      )
+      html = Nokogiri::HTML(File.read(out))
+      assert_equal(['stamp'], html.css('th[data-value-type="integer"]').map(&:text))
+      assert_equal(big.to_s, html.at_css('td:first-child span.I').text)
+    end
+  end
+
   def test_print_to_html
     WebMock.disable_net_connect!
     stub_request(:get, 'https://yegor256.github.io/judges/assets/index.css').to_return(body: 'nothing')
@@ -330,6 +353,25 @@ class TestPrint < Minitest::Test
     assert_includes(loog.to_s, 'without integrity check')
   end
 
+  def test_reuses_data_exports_for_html_options
+    Dir.mktmpdir do |dir|
+      input = File.join(dir, 'facts.fb')
+      fb = Factbase.new
+      fb.insert.what = 'release'
+      File.binwrite(input, fb.export)
+      %w[json xml yaml].each do |format|
+        output = File.join(dir, "report.#{format}")
+        loog = Loog::Buffer.new
+        printer = Judges::Print.new(loog)
+        printer.run({ 'format' => format }, [input, output])
+        printer.run(
+          { 'format' => format, 'title' => 'Next report', 'columns' => 'what', 'offline' => true }, [input, output]
+        )
+        assert_includes(loog.to_s, 'No need to print', format)
+      end
+    end
+  end
+
   def test_reprints_when_an_html_option_changes
     WebMock.disable_net_connect!
     stub_request(:get, 'https://yegor256.github.io/judges/assets/index.css').to_return(body: 'nothing')
@@ -397,6 +439,59 @@ class TestPrint < Minitest::Test
         end.message,
         'directory'
       )
+    end
+  end
+
+  def test_rejects_directory_as_cache_sidecar
+    Dir.mktmpdir do |d|
+      source = File.join(d, 'base.fb')
+      fb = Factbase.new
+      fb.insert.what = 'kept'
+      File.binwrite(source, fb.export)
+      output = File.join(d, 'report.yaml')
+      sidecar = "#{output}.judges-options"
+      FileUtils.mkdir_p(sidecar)
+      marker = File.join(sidecar, 'keep.txt')
+      File.write(marker, 'untouched')
+      [false, true].each do |force|
+        err =
+          assert_raises(ArgumentError) do
+            Judges::Print.new(Loog::NULL).run({ 'format' => 'yaml', 'force' => force }, [source, output])
+          end
+        assert_includes(err.message, 'cache sidecar')
+        assert_includes(err.message, 'directory')
+        refute_path_exists(output)
+        assert_path_exists(marker)
+      end
+    end
+  end
+
+  def test_rejects_directory_sidecar_before_importing
+    Dir.mktmpdir do |d|
+      output = File.join(d, 'report.yaml')
+      FileUtils.mkdir_p("#{output}.judges-options")
+      assert_raises(ArgumentError) do
+        Judges::Print.new(Loog::NULL).run({ 'format' => 'yaml' }, [File.join(d, 'missing.fb'), output])
+      end
+      refute_path_exists(output)
+    end
+  end
+
+  def test_rejects_linked_sidecar_directory
+    skip('Creating symbolic links requires extra privileges on Windows') if OS.windows?
+    Dir.mktmpdir do |d|
+      source = File.join(d, 'base.fb')
+      fb = Factbase.new
+      fb.insert.what = 'kept'
+      File.binwrite(source, fb.export)
+      output = File.join(d, 'report.yaml')
+      dir = File.join(d, 'sidecar_dir')
+      FileUtils.mkdir_p(dir)
+      File.symlink(dir, "#{output}.judges-options")
+      assert_raises(ArgumentError) do
+        Judges::Print.new(Loog::NULL).run({ 'format' => 'yaml' }, [source, output])
+      end
+      refute_path_exists(output)
     end
   end
 end

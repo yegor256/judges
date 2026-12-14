@@ -13,6 +13,19 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class TestTest < Minitest::Test
+  def test_skips_xml_for_empty_expectations
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), '$fb.insert.what = "tested"')
+      save_it(File.join(dir, 'foo/verify.rb'), 'raise "missing fact" unless $fb.size == 1')
+      save_it(File.join(dir, 'foo/pack.yml'), "expected: []\nafter: [verify.rb]")
+      loog = Loog::Buffer.new
+      Factbase::ToXML.stub(:new, ->(_) { flunk('Empty expectations must not serialize the factbase') }) do
+        Judges::Test.new(loog).run({}, [dir])
+      end
+      assert_includes(loog.to_s, '1 tests passed')
+    end
+  end
+
   def test_runs_pack_with_quoted_false_skip
     Dir.mktmpdir do |dir|
       save_it(File.join(dir, 'foo/foo.rb'), '$fb.insert.what = "tested"')
@@ -187,6 +200,24 @@ class TestTest < Minitest::Test
           Judges::Test.new(Loog::NULL).run({ 'judge' => ['foo'] }, [d])
         end
       assert_includes(e.message, 'failed', e.message)
+    end
+  end
+
+  def test_restores_directory_after_pack_assertions
+    cwd = Dir.pwd
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), 'nil')
+      save_it(File.join(dir, 'foo/a.yml'), 'after: [enter.rb, check.rb]')
+      save_it(File.join(dir, 'foo/enter.rb'), "Dir.chdir(#{dir.inspect})")
+      save_it(File.join(dir, 'foo/check.rb'), "raise 'wrong directory' unless File.identical?('.', #{dir.inspect})")
+      save_it(File.join(dir, 'foo/b.yml'), 'after: [original.rb]')
+      save_it(File.join(dir, 'foo/original.rb'), "raise 'directory leaked' unless File.identical?('.', #{cwd.inspect})")
+      loog = Loog::Buffer.new
+      Judges::Test.new(loog).run({}, [dir])
+      assert_includes(loog.to_s, '2 tests passed')
+      assert_equal(cwd, Dir.pwd)
+    ensure
+      Dir.chdir(cwd) unless File.identical?('.', cwd)
     end
   end
 
