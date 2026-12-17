@@ -293,6 +293,27 @@ class TestPrint < Minitest::Test
     end
   end
 
+  def test_filters_only_selective_queries
+    Dir.mktmpdir do |dir|
+      source = File.join(dir, 'base.fb')
+      output = File.join(dir, 'facts.json')
+      fb = Factbase.new
+      fb.insert.what = 'alpha'
+      fb.insert.what = 'beta'
+      File.binwrite(source, fb.export)
+      printer = Judges::Print.new(Loog::NULL)
+      imported = Factbase.new
+      Factbase.stub(:new, imported) do
+        imported.stub(:query, ->(*) { flunk('The default query must not scan the factbase') }) do
+          printer.run({ 'format' => 'json', 'query' => '(always)' }, [source, output])
+        end
+      end
+      assert_equal(%w[alpha beta], JSON.parse(File.read(output)).map { |row| row.fetch('what') }.sort)
+      printer.run({ 'format' => 'json', 'query' => '(eq what "beta")' }, [source, output])
+      assert_equal(['beta'], JSON.parse(File.read(output)).map { |row| row.fetch('what') })
+    end
+  end
+
   def test_reprints_when_output_options_change
     Dir.mktmpdir do |d|
       f = File.join(d, 'base.fb')
