@@ -4,7 +4,14 @@
  */
 
 $(() => {
-  const integerOrder = {};
+  const numberOrder = {};
+  const integer = BigInt;
+  const numeric = (value) => {
+    if (/^-?\d+$/u.test(value)) {
+      return integer(value);
+    }
+    return Number(value);
+  };
   const headers = {};
   const compare = (left, right, ascending) => {
     if (left === right) {
@@ -16,8 +23,9 @@ $(() => {
       }
       return -1;
     }
-    const integer = BigInt;
-    return Math.sign(Number(integer(left) - integer(right)));
+    const first = numeric(left);
+    const second = numeric(right);
+    return Number(first > second) - Number(first < second);
   };
   const text = (cell) => {
     if (cell.classList.contains('empty')) {
@@ -25,11 +33,11 @@ $(() => {
     }
     return cell.textContent;
   };
-  for (const header of document.querySelectorAll('#facts th[data-value-type="integer"]')) {
+  for (const header of document.querySelectorAll('#facts th:is([data-value-type="integer"], [data-value-type="numeric"])')) {
     headers[header.cellIndex] = { sorter: 'text' };
-    integerOrder[header.cellIndex] = compare;
+    numberOrder[header.cellIndex] = compare;
   }
-  $('#facts').tablesorter({ headers, textExtraction: text, textSorter: integerOrder });
+  $('#facts').tablesorter({ headers, textExtraction: text, textSorter: numberOrder });
 });
 
 updateTime = () => {
