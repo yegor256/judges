@@ -126,6 +126,26 @@ class TestJoin < Minitest::Test
     end
   end
 
+  def test_increments_large_whole_float_ids
+    Dir.mktmpdir do |dir|
+      master = File.join(dir, 'master.fb')
+      slave = File.join(dir, 'slave.fb')
+      limit = 2**53
+      first = Factbase.new
+      first.insert._id = limit.to_f
+      File.binwrite(master, first.export)
+      second = Factbase.new
+      [1, 2].each { |id| second.insert._id = id }
+      File.binwrite(slave, second.export)
+      Judges::Join.new(Loog::NULL).run({}, [master, slave])
+      joined = Factbase.new
+      joined.import(File.binread(master))
+      ids = joined.query('(always)').map { |fact| fact['_id'].first }
+      assert_equal([limit.to_f, limit + 1, limit + 2], ids)
+      assert_instance_of(Float, ids.first)
+    end
+  end
+
   def test_keeps_a_fact_that_has_no_id
     Dir.mktmpdir do |d|
       master = File.join(d, 'master.fb')
