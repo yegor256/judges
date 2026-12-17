@@ -163,6 +163,7 @@ class Judges::Test
   def run_after_assertions(judge, buf, fb, yaml)
     return unless yaml['after']
     cwd = Dir.pwd
+    env = ENV.to_h
     yaml['after'].each do |rb|
       buf.info("Running #{rb} assertion script...")
       previous = [$fb, $loog]
@@ -176,6 +177,7 @@ class Judges::Test
       end
     end
   ensure
+    ENV.replace(env) if env
     Dir.chdir(cwd) if cwd && !File.identical?('.', cwd)
   end
 
