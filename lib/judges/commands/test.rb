@@ -15,6 +15,7 @@ require_relative '../../judges'
 require_relative '../../judges/categories'
 require_relative '../../judges/judges'
 require_relative '../../judges/options'
+require_relative '../../judges/test_pack'
 require_relative '../../judges/to_rel'
 
 # The +test+ command.
@@ -113,7 +114,7 @@ class Judges::Test
       badge = "#{judge.name}/#{tname}"
       start = Time.now
       begin
-        yaml = YAML.load_file(f, permitted_classes: [Time])
+        yaml = Judges::TestPack.read(f)
         next if skip_test?(buf, f, yaml, opts)
         buf.info("🛠️ Testing #{f.to_rel}:")
         count += run_single_test(judge, buf, opts, judges, yaml, badge)
