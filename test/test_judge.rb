@@ -108,6 +108,18 @@ class TestJudge < Minitest::Test
     end
   end
 
+  def test_loads_only_files_from_the_library
+    Dir.mktmpdir do |dir|
+      lib = File.join(dir, 'lib')
+      FileUtils.mkdir_p(File.join(lib, 'archive.rb'))
+      save_it(File.join(lib, 'helper.rb'), '$global[:answer] = 42')
+      save_it(File.join(dir, "#{File.basename(dir)}.rb"), '$fb.insert.value = $global.fetch(:answer)')
+      fb = Factbase.new
+      Judges::Judge.new(dir, lib, Loog::NULL).run(fb, {}, {}, {})
+      assert_equal(42, fb.query('(always)').first.value)
+    end
+  end
+
   def test_sets_kickoff_value_correctly
     Dir.mktmpdir do |d|
       j = 'this_is_it'
