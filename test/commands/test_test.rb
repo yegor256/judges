@@ -344,6 +344,18 @@ class TestTest < Minitest::Test
     end
   end
 
+  def test_rejects_empty_failure_patterns
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), 'raise "different error"')
+      ['null', "''"].each do |item|
+        save_it(File.join(dir, 'foo/check.yml'), "expected_failure: [wanted, #{item}]")
+        loog = Loog::Buffer.new
+        assert_raises(StandardError) { Judges::Test.new(loog).run({}, [dir]) }
+        assert_includes(loog.to_s, 'expected_failure')
+      end
+    end
+  end
+
   def test_with_expected_failure_integer_mismatch
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), 'raise "HTTP 500 error";')
