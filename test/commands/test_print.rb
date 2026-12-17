@@ -114,6 +114,30 @@ class TestPrint < Minitest::Test
     end
   end
 
+  def test_trims_hidden_and_highlighted_property_names
+    Dir.mktmpdir do |dir|
+      src = File.join(dir, 'facts.fb')
+      out = File.join(dir, 'facts.html')
+      fb = Factbase.new
+      fact = fb.insert
+      fact.owner = 'alice'
+      fact.state = 'closed'
+      File.binwrite(src, fb.export)
+      opts = {
+        'format' => 'html', 'offline' => true, 'hidden' => 'id, owner ', 'highlighted' => 'stale, state '
+      }.freeze
+      printer = Judges::Print.new(Loog::NULL)
+      printer.run(opts, [src, out])
+      html = Nokogiri::HTML(File.read(out))
+      assert_equal(['owner'], html.css('tbody span.hidden').map(&:text))
+      assert_includes(html.css('tbody span.highlighted').map(&:text), 'state')
+      File.binread("#{out}.judges-options").then do |stamp|
+        printer.run(opts.merge('hidden' => 'id,owner', 'highlighted' => 'stale,state'), [src, out])
+        assert_equal(stamp, File.binread("#{out}.judges-options"))
+      end
+    end
+  end
+
   def test_marks_integer_columns
     fb = Factbase.new
     big = (2**60) + 1
