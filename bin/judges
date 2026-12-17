@@ -90,7 +90,7 @@ class JudgesGLI extend GLI::App
         "Time: #{Time.now.utc.iso8601}"
       ]
       begin
-        info << "Total memory: #{Total::Mem.new.bytes / (1024 * 1024)}Mb"
+        info << "Total memory: #{Total::Mem.new.bytes / (1024 * 1024)} MiB"
       rescue Total::CantDetect => e
         @@loog.debug("Can't detect memory: #{e.message}")
       end
