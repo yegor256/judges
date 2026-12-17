@@ -114,9 +114,10 @@ class TestUpdate < Minitest::Test
       save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.foo = 1; sleep 10')
       file = File.join(d, 'base.fb')
       log = Loog::Buffer.new
-      update = Judges::Update.new(log)
-      update.instance_variable_set(:@start, Time.now - 1.9)
-      update.run({ 'lifetime' => 2, 'timeout' => 1, 'quiet' => true }, [d, file])
+      Judges::Update.new(log).then do |update|
+        sleep(1.25)
+        update.run({ 'lifetime' => 2, 'timeout' => 1, 'quiet' => true }, [d, file])
+      end
       assert_includes(log.to_s, 'Had to stop due to the --lifetime=2')
       refute_includes(log.to_s, 'Terminated due to --timeout=1')
       fb = Factbase.new
