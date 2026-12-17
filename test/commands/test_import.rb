@@ -38,6 +38,26 @@ class TestImport < Minitest::Test
     end
   end
 
+  def test_keeps_factbase_on_empty_import
+    Dir.mktmpdir do |dir|
+      yaml = File.join(dir, 'empty.yaml')
+      file = File.join(dir, 'facts.fb')
+      File.write(yaml, '[]')
+      importer = Judges::Import.new(Loog::NULL)
+      importer.run({}, [yaml, file])
+      assert_path_exists(file)
+      fb = Factbase.new
+      fb.insert.what = 'existing'
+      bytes = fb.export
+      File.binwrite(file, bytes)
+      saved = Time.utc(2001)
+      File.utime(saved, saved, file)
+      importer.run({}, [yaml, file])
+      assert_equal(saved, File.mtime(file))
+      assert_equal(bytes, File.binread(file))
+    end
+  end
+
   def test_refuses_an_empty_file
     Dir.mktmpdir do |d|
       yaml = File.join(d, 'input.yml')
