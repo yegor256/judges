@@ -50,6 +50,26 @@ class TestImport < Minitest::Test
     end
   end
 
+  def test_logs_fact_operations_when_enabled
+    Dir.mktmpdir do |d|
+      yaml = File.join(d, 'input.yml')
+      save_it(yaml, "- foo: 42\n")
+      loog = Loog::Buffer.new
+      Judges::Import.new(loog).run({ 'log' => true }, [yaml, File.join(d, 'base.fb')])
+      assert_includes(loog.to_s, "Set 'foo' to 42 (Integer)")
+    end
+  end
+
+  def test_omits_fact_operation_logs_when_disabled
+    Dir.mktmpdir do |d|
+      yaml = File.join(d, 'input.yml')
+      save_it(yaml, "- foo: 42\n")
+      loog = Loog::Buffer.new
+      Judges::Import.new(loog).run({ 'log' => false }, [yaml, File.join(d, 'base.fb')])
+      refute_includes(loog.to_s, "Set 'foo' to 42 (Integer)")
+    end
+  end
+
   def test_imports_multi_valued_properties
     Dir.mktmpdir do |d|
       file = File.join(d, 'base.fb')
