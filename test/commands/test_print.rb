@@ -304,6 +304,8 @@ class TestPrint < Minitest::Test
       printer = Judges::Print.new(Loog::NULL)
       printer.run({ 'format' => 'yaml', 'query' => '(eq what "alpha")' }, [f, output])
       assert_equal(1, YAML.load_file(output).size)
+      printer.run({ 'format' => 'yaml', 'query' => '(always)' }, [f, output])
+      assert_equal(2, YAML.load_file(output).size)
       printer.run({ 'format' => 'json', 'query' => '(always)' }, [f, output])
       assert_equal(2, JSON.parse(File.read(output)).size)
     end
