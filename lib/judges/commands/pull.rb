@@ -70,11 +70,11 @@ class Judges::Pull
     loop do
       break if baza.finished?(id)
       duration = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
-      if limit <= 0 || duration > limit
+      if limit <= 0 || duration >= limit
         raise(StandardError, "Time is over, the job ##{id} ('#{name}') is still not completed")
       end
       @loog.debug("Still waiting for the job ##{id} ('#{name}') to finish... (#{format('%.2f', duration)}s already)")
-      sleep(1)
+      sleep([1, limit - duration].min)
     end
     id
   end
