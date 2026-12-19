@@ -70,7 +70,13 @@ class Judges::Import
       raise(StandardError, "The file #{file.to_rel} must hold an array of facts, while #{yaml.class} found")
     end
     yaml.each_with_index do |fact, index|
-      next if fact.is_a?(Hash)
+      if fact.is_a?(Hash)
+        fact.each do |key, values|
+          next unless values == []
+          raise(ArgumentError, "Empty list for '#{key}' in fact ##{index} of #{file.to_rel}")
+        end
+        next
+      end
       raise(
         StandardError,
         "The fact ##{index} in #{file.to_rel} must be a map of properties, while #{fact.class} found"
