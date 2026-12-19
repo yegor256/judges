@@ -79,8 +79,8 @@ class Judges::AsciiLoog
   end
 
   # Delegate all other methods to the original logger.
-  def method_missing(method, *, &)
-    @loog.public_send(method, *, &)
+  def method_missing(method, ...)
+    @loog.public_send(method, ...)
   end
 
   # Check if the original logger responds to a method.
