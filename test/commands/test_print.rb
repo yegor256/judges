@@ -293,6 +293,18 @@ class TestPrint < Minitest::Test
     end
   end
 
+  def test_filters_facts_sharing_an_id
+    Dir.mktmpdir do |dir|
+      source = File.join(dir, 'input.fb')
+      output = File.join(dir, 'subset.yaml')
+      rows = %w[first second].map { |word| { '_id' => [7], 'what' => [word], 'score' => [1, 2] } }
+      File.binwrite(source, Factbase.new(rows).export)
+      Judges::Print.new(Loog::NULL).run({ 'format' => 'yaml', 'query' => '(eq what "second")' }, [source, output])
+      assert_equal([{ '_id' => 7, 'what' => 'second', 'score' => [1, 2] }], YAML.load_file(output))
+      assert_equal(rows, Judges::Impex.new(Loog::NULL, source).import.each.to_a)
+    end
+  end
+
   def test_reprints_when_output_options_change
     Dir.mktmpdir do |d|
       f = File.join(d, 'base.fb')
