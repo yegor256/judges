@@ -64,7 +64,9 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
     ensure
       impex.export(fb)
       if opts['churn'] && churn
-        FileUtils.mkdir_p(File.dirname(opts['churn'])).tap { File.write(opts['churn'], churn.to_s) }
+        FileUtils.mkdir_p(File.dirname(opts['churn']))
+        raise(ArgumentError, 'The churn file would overwrite the factbase') if File.identical?(opts['churn'], args[1])
+        File.write(opts['churn'], churn.to_s)
         @loog.info("Churn written to #{opts['churn']}: #{churn}")
       end
     end
