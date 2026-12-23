@@ -215,7 +215,7 @@ class JudgesGLI extend GLI::App
     c.flag([:disable], multiple: true)
     c.desc 'Categories of tests to enable'
     c.flag([:enable], multiple: true)
-    c.desc 'Name of the judge to run (directory name)'
+    c.desc 'Run a judge by directory name, or one test by judge/pack (omit .yml)'
     c.flag([:judge], multiple: true)
     c.desc 'Number of times to run each judge in every test, on the same factbase (overrides runs in the YAML)'
     c.flag([:runs], type: Integer)
