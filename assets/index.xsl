@@ -68,8 +68,8 @@
           </xsl:with-param>
         </xsl:call-template>
         <xsl:call-template name="javascript">
-          <xsl:with-param name="url">https://code.jquery.com/jquery-4.0.0.min.js</xsl:with-param>
-          <xsl:with-param name="hash">sha384-fgGyf7Mo7DURSOMnOy7ed+dkq5Job205Gnzu6QIg0BOHKaqt4D76Dt8VlDCzcMHV</xsl:with-param>
+          <xsl:with-param name="url">https://code.jquery.com/jquery-4.1.0.min.js</xsl:with-param>
+          <xsl:with-param name="hash">sha384-UGSi5euAzE1p4sK41+yKs3vtdPcidmaW6fY2NUITZkjIPyMVUUYB/BV4A5Oa8uu2</xsl:with-param>
         </xsl:call-template>
         <!-- Tablesorter still uses APIs removed in jQuery 4; Migrate restores them. -->
         <xsl:call-template name="javascript">
@@ -194,8 +194,13 @@
     <xsl:param name="cols"/>
     <xsl:choose>
       <xsl:when test="string-length($cols) &gt; 0">
+        <xsl:variable name="column" select="substring-before(concat($cols, ','), ',')"/>
+        <xsl:variable name="values" select="f/*[name() = $column]"/>
         <th class="sorter">
-          <xsl:value-of select="substring-before(concat($cols, ','), ',')"/>
+          <xsl:if test="$values and not($values[not(@t = 'I') or v])">
+            <xsl:attribute name="data-value-type">integer</xsl:attribute>
+          </xsl:if>
+          <xsl:value-of select="$column"/>
         </th>
         <xsl:call-template name="th">
           <xsl:with-param name="cols" select="substring-after($cols, ',')"/>

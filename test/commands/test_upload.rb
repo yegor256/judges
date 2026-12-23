@@ -15,6 +15,26 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class TestUpload < Minitest::Test
+  def test_rejects_an_incomplete_marker_as_content
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://example.org/durable-find?file=report.dat&pname=project')
+      .to_return(status: 200, body: '42')
+    stub_request(:get, 'https://example.org/csrf').to_return(body: 'test-csrf-token')
+    stub_request(:post, %r{https://example.org/durables/42/lock}).to_return(status: 302)
+    stub_request(:put, 'https://example.org/durables/42').to_return(status: 200)
+    stub_request(:post, %r{https://example.org/durables/42/unlock}).to_return(status: 302)
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'report.dat')
+      Judges::DurablePlaceholder.write(path)
+      assert_raises(ArgumentError) do
+        Judges::Upload.new(Loog::NULL).run(
+          { 'token' => 'test', 'host' => 'example.org', 'port' => 443, 'ssl' => true }, ['project', path]
+        )
+      end.tap { |error| assert_match(/incomplete upload marker/, error.message) }
+    end
+    assert_not_requested(:get, 'https://example.org/durable-find?file=report.dat&pname=project')
+  end
+
   def test_upload_simple_durable
     WebMock.disable_net_connect!
     content = 'Hello, World!'

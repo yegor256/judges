@@ -43,6 +43,7 @@ class Judges::Impex
   # @return [Factbase] The imported factbase, or empty factbase if file
   #   doesn't exist and strict is false
   # @raise [RuntimeError] If file doesn't exist and strict is true
+  # @yieldparam [String] bytes The bytes that were imported, if a file was read
   # @example Import with strict mode (default)
   #   fb = impex.import # Raises error if file missing
   # @example Import with non-strict mode
@@ -51,8 +52,12 @@ class Judges::Impex
     fb = Factbase.new
     if File.exist?(@file) && !File.directory?(@file)
       elapsed(@loog, level: Logger::INFO) do
-        fb.import(File.binread(@file))
-        throw(:"The factbase imported from #{@file.to_rel} (#{File.size(@file)} bytes, #{fb.size} facts)")
+        bytes = File.binread(@file)
+        fb.import(bytes)
+        bytes.bytesize.then do |size|
+          yield(bytes) if block_given?
+          throw(:"The factbase imported from #{@file.to_rel} (#{size} bytes, #{fb.size} facts)")
+        end
       end
     else
       raise(StandardError, "The factbase is absent at #{@file.to_rel}") if strict && !File.directory?(@file)
@@ -80,8 +85,9 @@ class Judges::Impex
       raise(StandardError, "The factbase is absent at #{@file.to_rel}")
     end
     elapsed(@loog, level: Logger::INFO) do
-      fb.import(File.binread(@file))
-      throw(:"The factbase loaded from #{@file.to_rel} (#{File.size(@file)} bytes, #{fb.size} facts)")
+      bytes = File.binread(@file)
+      fb.import(bytes)
+      throw(:"The factbase loaded from #{@file.to_rel} (#{bytes.bytesize} bytes, #{fb.size} facts)")
     end
   end
 
@@ -101,8 +107,9 @@ class Judges::Impex
     raise(StandardError, "The factbase path is a directory: #{@file.to_rel}") if File.directory?(@file)
     elapsed(@loog, level: Logger::INFO) do
       FileUtils.mkdir_p(File.dirname(@file))
-      File.binwrite(@file, fb.export)
-      throw(:"Factbase exported to #{@file.to_rel} (#{File.size(@file)} bytes, #{fb.size} facts)")
+      File.binwrite(@file, fb.export).then do |size|
+        throw(:"Factbase exported to #{@file.to_rel} (#{size} bytes, #{fb.size} facts)")
+      end
     end
   end
 end

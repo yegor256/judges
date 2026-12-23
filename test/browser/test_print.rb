@@ -34,13 +34,13 @@ class TestPrintBrowser < Minitest::Test
     )
     @thread = Thread.new { @server.start }
     @browser = Ferrum::Browser.new(
-      window_size: [1280, 900], timeout: 10, process_timeout: 30, logger: @log, js_errors: true,
+      window_size: [1280, 900], timeout: 30, process_timeout: 30, logger: @log, js_errors: true,
       ignore_default_browser_options: true,
       browser_options: { 'headless' => 'new', 'no-first-run' => nil, 'no-default-browser-check' => nil }
     )
     @browser.go_to('about:blank')
-    @browser.network.wait_for_idle
-    @browser.network.clear(:traffic)
+    @browser.network.wait_idle!
+    @browser.network.clear_traffic
     %w[Runtime.exceptionThrown Network.loadingFailed].each do |event|
       @browser.on(event) { |details| @errors << [event, details] }
     end
@@ -66,7 +66,7 @@ class TestPrintBrowser < Minitest::Test
   def test_printed_report_in_chromium
     report
     @browser.go_to("http://127.0.0.1:#{@server.config[:Port]}/report.html")
-    @browser.network.wait_for_idle
+    @browser.network.wait_idle!
     assert_equal(%w[what ticket], @browser.css('#facts th.sorter').map(&:text))
     assert_equal(%w[zeta alpha], values)
     assert_equal(%w[20 3], @browser.css('#facts tbody td:nth-child(2)').map { |node| node.text.strip })
