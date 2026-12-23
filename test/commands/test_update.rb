@@ -56,6 +56,17 @@ class TestUpdate < Minitest::Test
     end
   end
 
+  def test_honors_operation_logging_switch
+    Dir.mktmpdir do |d|
+      save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.probe = 7')
+      [true, false].each do |enabled|
+        log = Loog::Buffer.new
+        Judges::Update.new(log).run({ 'log' => enabled, 'max-cycles' => 1 }, [d, File.join(d, "base-#{enabled}.fb")])
+        assert_equal(enabled, log.to_s.include?("Set 'probe' to 7 (Integer)"), log.to_s)
+      end
+    end
+  end
+
   def test_sets_epoch_to_update_start
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), "$loog.info(\"captured-epoch=\#{$epoch.class}\")")
