@@ -114,6 +114,29 @@ class TestPrint < Minitest::Test
     end
   end
 
+  def test_marks_integer_columns
+    fb = Factbase.new
+    big = (2**60) + 1
+    fb.insert.then do |f|
+      f.stamp = big
+      f.mixed = 1
+      f.tags = 2
+      f.tags = 3
+    end
+    fb.insert.mixed = 'pending'
+    Dir.mktmpdir do |dir|
+      src = File.join(dir, 'numbers.fb')
+      out = File.join(dir, 'numbers.html')
+      File.binwrite(src, fb.export)
+      Judges::Print.new(Loog::NULL).run(
+        { 'format' => 'html', 'columns' => 'stamp,mixed,tags', 'offline' => true }, [src, out]
+      )
+      html = Nokogiri::HTML(File.read(out))
+      assert_equal(['stamp'], html.css('th[data-value-type="integer"]').map(&:text))
+      assert_equal(big.to_s, html.at_css('td:first-child span.I').text)
+    end
+  end
+
   def test_print_to_html
     WebMock.disable_net_connect!
     stub_request(:get, 'https://yegor256.github.io/judges/assets/index.css').to_return(body: 'nothing')
@@ -328,6 +351,25 @@ class TestPrint < Minitest::Test
       assert_nil(script['integrity'])
     end
     assert_includes(loog.to_s, 'without integrity check')
+  end
+
+  def test_reuses_data_exports_for_html_options
+    Dir.mktmpdir do |dir|
+      input = File.join(dir, 'facts.fb')
+      fb = Factbase.new
+      fb.insert.what = 'release'
+      File.binwrite(input, fb.export)
+      %w[json xml yaml].each do |format|
+        output = File.join(dir, "report.#{format}")
+        loog = Loog::Buffer.new
+        printer = Judges::Print.new(loog)
+        printer.run({ 'format' => format }, [input, output])
+        printer.run(
+          { 'format' => format, 'title' => 'Next report', 'columns' => 'what', 'offline' => true }, [input, output]
+        )
+        assert_includes(loog.to_s, 'No need to print', format)
+      end
+    end
   end
 
   def test_reprints_when_an_html_option_changes

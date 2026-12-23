@@ -35,6 +35,25 @@ class TestImpex < Minitest::Test
     assert_includes(assert_raises(ArgumentError) { Judges::Impex.new(Loog::NULL, nil) }.message, 'The file is nil')
   end
 
+  def test_logs_imported_bytes_after_file_moves
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'source.fb')
+      fb = Factbase.new
+      fb.insert.what = 'release'
+      bytes = fb.export
+      File.binwrite(path, bytes)
+      loog = Loog::Buffer.new
+      imported =
+        Judges::Impex.new(loog, path).import do |data|
+          File.rename(path, "#{path}.previous")
+          data.clear
+        end
+      assert_equal(1, imported.size)
+      assert_equal('release', imported.query('(always)').each.first.what)
+      assert_includes(loog.to_s, "#{bytes.bytesize} bytes")
+    end
+  end
+
   def test_imports_from_a_pipe
     skip('No named pipes on Windows') if Gem.win_platform?
     Dir.mktmpdir do |d|
@@ -42,8 +61,11 @@ class TestImpex < Minitest::Test
       File.mkfifo(pipe)
       fb = Factbase.new
       fb.insert.foo = 42
-      Thread.new { File.binwrite(pipe, fb.export) }
-      assert_equal(1, Judges::Impex.new(Loog::NULL, pipe).import.size)
+      bytes = fb.export
+      Thread.new { File.binwrite(pipe, bytes) }
+      loog = Loog::Buffer.new
+      assert_equal(1, Judges::Impex.new(loog, pipe).import.size)
+      assert_includes(loog.to_s, "#{bytes.bytesize} bytes")
     end
   end
 end

@@ -60,6 +60,21 @@ class TestJoin < Minitest::Test
     end
   end
 
+  def test_starts_numbering_in_an_empty_factbase
+    Dir.mktmpdir do |d|
+      master = File.join(d, 'master.fb')
+      File.binwrite(master, Factbase.new.export)
+      slave = File.join(d, 'slave.fb')
+      source = Factbase.new
+      source.insert._id = 7
+      File.binwrite(slave, source.export)
+      Judges::Join.new(Loog::NULL).run({}, [master, slave])
+      joined = Factbase.new
+      joined.import(File.binread(master))
+      assert_equal([1], joined.query('(always)').first['_id'])
+    end
+  end
+
   def test_refuses_to_join_a_factbase_with_itself
     Dir.mktmpdir do |d|
       file = File.join(d, 'self.fb')

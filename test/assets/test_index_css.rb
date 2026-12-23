@@ -90,7 +90,7 @@ class TestIndexCss < Minitest::Test
   def show(html)
     browser =
       begin
-        Ferrum::Browser.new(browser_options: { 'no-sandbox' => nil }, process_timeout: 30)
+        Ferrum::Browser.new(browser_options: { 'no-sandbox' => nil }, process_timeout: 30, timeout: 30)
       rescue Ferrum::BinaryNotFoundError
         skip('Chrome is not installed')
       end
