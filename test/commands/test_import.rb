@@ -50,6 +50,20 @@ class TestImport < Minitest::Test
     end
   end
 
+  def test_rejects_an_empty_property_list
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'base.fb')
+      yaml = File.join(dir, 'input.yml')
+      original = Factbase.new.tap { |fb| fb.insert.what = 'existing' }.export
+      File.binwrite(file, original)
+      File.write(yaml, "- what: first\n- what: second\n  tag: []\n")
+      error = assert_raises(ArgumentError) { Judges::Import.new(Loog::NULL).run({}, [yaml, file]) }
+      assert_includes(error.message, 'tag')
+      assert_includes(error.message, '#1')
+      assert_equal(original, File.binread(file))
+    end
+  end
+
   def test_imports_multi_valued_properties
     Dir.mktmpdir do |d|
       file = File.join(d, 'base.fb')
