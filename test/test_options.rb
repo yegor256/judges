@@ -205,6 +205,19 @@ class TestOptions < Minitest::Test
     assert_equal('third', opts.NAME)
   end
 
+  def test_snapshots_mutable_option_strings
+    pair = +'timeout=5'
+    name = +'first'
+    array = Judges::Options.new([pair])
+    hash = Judges::Options.new({ name:, enabled: false })
+    pair.replace('max=10')
+    name.replace('second')
+    assert_equal(5, array.timeout)
+    assert_nil(array.max)
+    assert_equal('first', hash.name)
+    refute(hash.enabled)
+  end
+
   def test_keeps_pairs_given_at_construction
     pairs = ['timeout=1']
     opts = Judges::Options.new(pairs)
