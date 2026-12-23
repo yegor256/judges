@@ -39,6 +39,26 @@ class TestIndexJs < Minitest::Test
     end
   end
 
+  def test_sorts_large_integers_with_floats
+    WebMock.enable_net_connect!
+    skip('We are offline') unless online?
+    fb = Factbase.new
+    base = 1_735_689_600_000_000_000
+    values = [base + 2, base + 3, base + 1, 0.5, -1.25, 2.0e21]
+    values.each { |value| fb.insert.stamp = value }
+    cells = "Array.from(document.querySelectorAll('#facts tbody td:first-child'), (td) => td.textContent.trim())"
+    browse(fb) do |browser|
+      header = browser.at_css('#facts th.sorter')
+      sorted = values.sort.map(&:to_s)
+      [sorted, sorted.reverse].each do |order|
+        header.click
+        browser.wait_until(timeout: 5) { browser.evaluate(cells) == order }
+        assert_empty(browser.console.select { |m| m.source == :exception }.map(&:text))
+        assert_equal(order, browser.evaluate(cells))
+      end
+    end
+  end
+
   private
 
   def browse(fb, &)
