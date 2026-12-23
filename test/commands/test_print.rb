@@ -309,6 +309,26 @@ class TestPrint < Minitest::Test
     end
   end
 
+  def test_reprints_without_a_cache_sidecar
+    Dir.mktmpdir do |dir|
+      source = File.join(dir, 'base.fb')
+      output = File.join(dir, 'report.json')
+      fb = Factbase.new
+      fb.insert.what = 'alpha'
+      fb.insert.what = 'beta'
+      File.binwrite(source, fb.export)
+      printer = Judges::Print.new(Loog::NULL)
+      printer.run({ 'format' => 'json', 'query' => '(eq what "alpha")' }, [source, output])
+      sidecar = "#{output}.judges-options"
+      File.unlink(sidecar)
+      newer = File.mtime(source) + 60
+      File.utime(newer, newer, output)
+      printer.run({ 'format' => 'json' }, [source, output])
+      assert_equal(2, JSON.parse(File.read(output)).size)
+      assert_path_exists(sidecar)
+    end
+  end
+
   def test_reprints_when_factbase_changes
     Dir.mktmpdir do |d|
       first = File.join(d, 'first.fb')
