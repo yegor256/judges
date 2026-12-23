@@ -47,7 +47,6 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
     guard(opts['churn'], args[1]) if opts['churn']
     impex = Judges::Impex.new(@loog, args[1])
     fb = impex.import(strict: false)
-    fb = Factbase::Logged.new(fb, @loog) if opts['log']
     options = build_options(opts)
     judges = Judges::Judges.new(
       dir, opts['lib'], @loog,
@@ -125,7 +124,8 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
   end
 
   # rubocop:disable-next Metrics/MethodLength
-  def loop_them(judges, fb, churn, opts, options)
+  def loop_them(judges, storage, churn, opts, options)
+    fb = opts['log'] ? Factbase::Logged.new(storage, @loog) : storage
     c = 0
     ch = Factbase::Churn.new
     errors = []
@@ -162,18 +162,24 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
       throw(:"👍 Update completed in #{c} cycle(s), did #{ch}")
     end
     statistics&.report(@loog)
-    summarize(fb, ch, errors, c, opts['summary']) if %w[add append].include?(opts['summary'])
+    summarize(fb, ch, errors, c, opts['summary'], storage) if %w[add append].include?(opts['summary'])
   end
 
   # Update the summary.
+  #
+  # The logged query cannot forward the id keyword. Using an absent
+  # property on the underlying storage makes Factbase check the predicate
+  # on each row instead of deleting unrelated facts with the same _id.
+  #
   # @param [Factbase] fb The factbase
   # @param [Factbase::Churn] churn The churn
   # @param [Array<String>] errors List of errors
   # @param [Integer] cycles How many cycles
-  def summarize(fb, churn, errors, cycles, mode)
+  # @param [Factbase] storage The factbase without the logging decorator
+  def summarize(fb, churn, errors, cycles, mode, storage)
     before = fb.query('(eq what "judges-summary")').each.to_a
     if mode == 'add'
-      fb.query('(eq what "judges-summary")').delete!
+      storage.query('(eq what "judges-summary")').delete!(id: '')
       @loog.info('Summary fact deleted') unless before.empty?
     end
     if before.empty? || mode == 'add'
