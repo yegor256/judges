@@ -167,6 +167,15 @@ class TestJudge < Minitest::Test
     end
   end
 
+  def test_ignores_pack_directories
+    Dir.mktmpdir do |dir|
+      pack = File.join(dir, 'active.yml')
+      save_it(pack, 'input: []')
+      save_it(File.join(dir, 'archive.yml/old.yml'), 'input: []')
+      assert_equal([pack], Judges::Judge.new(dir, nil, Loog::NULL).tests)
+    end
+  end
+
   def test_finds_script_in_directory_with_brackets
     Dir.mktmpdir do |d|
       name = 'judge[v1]'
