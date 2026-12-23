@@ -129,6 +129,17 @@ class TestTest < Minitest::Test
     end
   end
 
+  def test_rejects_recovered_xml_in_xpath
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), '$fb.insert.what = "b\x01ad"')
+      save_it(File.join(dir, 'foo/check.yml'), "expected:\n  - /fb/f[what='bad']")
+      loog = Loog::Buffer.new
+      assert_raises(StandardError) { Judges::Test.new(loog).run({}, [dir]) }
+      assert_includes(loog.to_s, 'foo/check')
+      assert_includes(loog.to_s, 'Invalid XML')
+    end
+  end
+
   def test_keeps_every_value_of_a_list_in_input
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), '$fb.query("(exists many)").each { |f| f.seen = f["many"].join(",") }')
