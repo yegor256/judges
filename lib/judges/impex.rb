@@ -50,7 +50,8 @@ class Judges::Impex
   #   fb = impex.import(strict: false) # Returns empty factbase if file missing
   def import(strict: true)
     fb = Factbase.new
-    if File.exist?(@file) && !File.directory?(@file)
+    empty = !strict && File.file?(@file) && File.empty?(@file)
+    if File.exist?(@file) && !File.directory?(@file) && !empty
       elapsed(@loog, level: Logger::INFO) do
         bytes = File.binread(@file)
         fb.import(bytes)
