@@ -54,28 +54,14 @@ class Judges::AsciiLoog
     result.encode(Encoding::ASCII, invalid: :replace, undef: :replace, replace: '?')
   end
 
-  # Log an info message, converting Unicode to ASCII.
-  # @param [String] message The message to log
-  def info(message)
-    @loog.info(to_ascii(message))
-  end
-
-  # Log a warning message, converting Unicode to ASCII.
-  # @param [String] message The message to log
-  def warn(message)
-    @loog.warn(to_ascii(message))
-  end
-
-  # Log an error message, converting Unicode to ASCII.
-  # @param [String] message The message to log
-  def error(message)
-    @loog.error(to_ascii(message))
-  end
-
-  # Log a debug message, converting Unicode to ASCII.
-  # @param [String] message The message to log
-  def debug(message)
-    @loog.debug(to_ascii(message))
+  %i[info warn error debug fatal unknown].each do |level|
+    define_method(level) do |message = nil, &block|
+      if block
+        @loog.public_send(level, message && to_ascii(message)) { to_ascii(block.call) }
+      else
+        @loog.public_send(level, to_ascii(message))
+      end
+    end
   end
 
   # Delegate all other methods to the original logger.
