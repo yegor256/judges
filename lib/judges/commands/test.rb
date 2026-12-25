@@ -256,11 +256,9 @@ class Judges::Test
       caught = capture(fbx, judge, options, timeout, global)
       if failure
         raise(StandardError, 'Exception expected but not raised') if caught.nil?
-        if failure.is_a?(Array) && failure.none? { |s| caught.message.include?(s.to_s) }
-          raise(
-            StandardError,
-            "Exception #{caught.class} raised with #{caught.message.inspect}, but this is not what was expected"
-          )
+        if failure.is_a?(Array) && !expected?(failure, caught)
+          message = "Exception #{caught.class} raised with #{caught.message.inspect}"
+          raise(StandardError, "#{message}, but this is not what was expected")
         end
       elsif caught
         raise(caught)
@@ -268,6 +266,11 @@ class Judges::Test
       next unless assert
       assert(judge, tname, fb, yaml) if r == runs || yaml['assert_once'].is_a?(FalseClass)
     end
+  end
+
+  def expected?(failure, error)
+    error = error.cause if error.is_a?(Octokit::ServerError) && error.cause.is_a?(Octokit::ServerError)
+    failure.any? { |part| error.message.include?(part.to_s) }
   end
 
   def capture(fbx, judge, options, timeout, global)
