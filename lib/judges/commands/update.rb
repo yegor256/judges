@@ -45,6 +45,7 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
     dir = args[0]
     raise(StandardError, "The directory is absent: #{dir.to_rel}") unless File.directory?(dir)
     guard(opts['churn'], args[1]) if opts['churn']
+    protect(opts['churn'], dir, opts['lib']) if opts['churn']
     impex = Judges::Impex.new(@loog, args[1])
     fb = impex.import(strict: false)
     fb = Factbase::Logged.new(fb, @loog) if opts['log']
@@ -87,6 +88,14 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
   def guard(churn, input)
     return unless File.expand_path(churn) == File.expand_path(input) || File.identical?(churn, input)
     raise(ArgumentError, 'The churn file must differ from the input factbase')
+  end
+
+  def protect(churn, dir, lib)
+    return unless File.file?(churn)
+    inputs = Dir.children(dir).map { |name| File.join(dir, name, "#{name}.rb") }
+    inputs.concat(Dir.glob('*.rb', base: lib).map { |name| File.join(lib, name) }) if lib
+    source = inputs.find { |file| File.identical?(file, churn) }
+    raise(ArgumentError, "The churn file must differ from the Ruby source #{source.to_rel}") if source
   end
 
   def build_options(opts)
