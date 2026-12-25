@@ -7,6 +7,7 @@ require 'factbase'
 require 'fileutils'
 require 'json'
 require 'loog'
+require 'net/http'
 require 'nokogiri'
 require 'online'
 require 'open3'
@@ -139,31 +140,7 @@ class TestPrint < Minitest::Test
   end
 
   def test_print_to_html
-    WebMock.disable_net_connect!
-    stub_request(:get, 'https://yegor256.github.io/judges/assets/index.css').to_return(body: 'nothing')
-    stub_request(:get, 'https://yegor256.github.io/judges/assets/index.js').to_return(body: 'nothing')
-    fb = Factbase.new
-    fb.insert
-    10.times do
-      f = fb.insert
-      f._id = 44
-      f.what = SecureRandom.hex(10)
-      f.when = Time.now
-      f.details = 'hey, друг'
-      f.ticket = 42
-      f.ticket = 55
-      f.stale = 'branch'
-      f.tombstone = Time.new(2020, 4, 1, 0, 0, 0, '+03:00')
-      f.pi = 3.1416
-      f.long_property = 'test_' * 100
-    end
-    html = File.join(__dir__, '../../temp/base.html')
-    FileUtils.rm_f(html)
-    Dir.mktmpdir do |d|
-      f = File.join(d, 'base.fb')
-      File.binwrite(f, fb.export)
-      Judges::Print.new(Loog::NULL).run({ 'format' => 'html', 'columns' => 'what,when,ticket' }, [f, html])
-    end
+    html = report
     doc = File.read(html)
     xml =
       begin
@@ -178,11 +155,18 @@ class TestPrint < Minitest::Test
     refute_empty(xml.xpath('/html'), xml)
     skip('No tidy') unless qbash('tidy -v', accept: nil, both: true, raw: OS.windows?)[1].zero?
     qbash("tidy -e #{html}", accept: [0, 1], raw: OS.windows?)
+  end
+
+  def test_online_html_validation
+    html = report
     WebMock.enable_net_connect!
     skip('We are offline') unless online?
     begin
       v = W3CValidators::NuValidator.new.validate_file(html)
-      assert_empty(v.errors, "#{doc}\n\n#{v.errors.join('; ')}")
+      assert_empty(v.errors, "#{File.read(html)}\n\n#{v.errors.join('; ')}")
+    rescue Net::HTTPRetriableError => e
+      raise unless e.response.is_a?(Net::HTTPTemporaryRedirect)
+      skip('The W3C validator still redirects after a retry')
     rescue W3CValidators::ValidatorUnavailable, OpenSSL::SSL::SSLError
       skip('Cloud validator is too busy')
     end
@@ -520,5 +504,36 @@ class TestPrint < Minitest::Test
       end
       refute_path_exists(output)
     end
+  end
+
+  private
+
+  def report
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://yegor256.github.io/judges/assets/index.css').to_return(body: 'nothing')
+    stub_request(:get, 'https://yegor256.github.io/judges/assets/index.js').to_return(body: 'nothing')
+    fb = Factbase.new
+    fb.insert
+    10.times do
+      f = fb.insert
+      f._id = 44
+      f.what = SecureRandom.hex(10)
+      f.when = Time.now
+      f.details = 'hey, друг'
+      f.ticket = 42
+      f.ticket = 55
+      f.stale = 'branch'
+      f.tombstone = Time.new(2020, 4, 1, 0, 0, 0, '+03:00')
+      f.pi = 3.1416
+      f.long_property = 'test_' * 100
+    end
+    html = File.join(__dir__, '../../temp/base.html')
+    FileUtils.rm_f(html)
+    Dir.mktmpdir do |d|
+      f = File.join(d, 'base.fb')
+      File.binwrite(f, fb.export)
+      Judges::Print.new(Loog::NULL).run({ 'format' => 'html', 'columns' => 'what,when,ticket' }, [f, html])
+    end
+    html
   end
 end
