@@ -282,6 +282,7 @@ class Judges::Test
   # rubocop:disable Lint/RescueException
   rescue Exception => e
     # rubocop:enable Lint/RescueException
+    raise if e.is_a?(Judges::Judge::LibraryError)
     e
   end
 

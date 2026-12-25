@@ -17,6 +17,9 @@ require_relative '../judges/to_rel'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class Judges::Judge
+  # A helper failed to load before the judge script ran.
+  class LibraryError < StandardError; end
+
   RESERVED = %w[
     PATH HOME SHELL TMPDIR PWD USER LANG
     GEM_HOME GEM_PATH RUBYOPT RUBYLIB LD_PRELOAD LD_LIBRARY_PATH
@@ -73,13 +76,7 @@ class Judges::Judge
     $local = local
     $epoch = @epoch
     $kickoff = Time.now
-    unless @lib.nil?
-      raise(StandardError, "Lib dir #{@lib.to_rel} is absent") unless File.exist?(@lib)
-      raise(StandardError, "Lib #{@lib.to_rel} is not a directory") unless File.directory?(@lib)
-      Dir.glob('*.rb', base: @lib).sort.each do |f|
-        require_relative(File.absolute_path(File.join(@lib, f)))
-      end
-    end
+    libraries if @lib
     s = File.join(@dir, script)
     raise(StandardError, "Can't load '#{s}'") unless File.exist?(s)
     env = ENV.to_h
@@ -140,5 +137,17 @@ class Judges::Judge
   # @return [Array<String>] Array of absolute paths to all .yml files in the judge directory
   def tests
     Dir.glob('*.yml', base: @dir).sort.map { |f| File.join(@dir, f) }
+  end
+
+  private
+
+  def libraries
+    raise(StandardError, "Lib dir #{@lib.to_rel} is absent") unless File.exist?(@lib)
+    raise(StandardError, "Lib #{@lib.to_rel} is not a directory") unless File.directory?(@lib)
+    Dir.glob('*.rb', base: @lib).sort.each do |f|
+      require_relative(File.absolute_path(File.join(@lib, f)))
+    rescue StandardError, ScriptError => e
+      raise(LibraryError, "Failed to load #{File.join(@lib, f).to_rel}: #{e.message}")
+    end
   end
 end
