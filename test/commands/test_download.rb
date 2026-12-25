@@ -68,6 +68,33 @@ class TestDownload < Minitest::Test
     end
   end
 
+  def test_keeps_a_linked_backup
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'data.fb')
+      backup = File.join(dir, 'backup.fb')
+      File.write(file, 'previous')
+      File.link(file, backup)
+      client = Object.new
+      client.define_singleton_method(:durable_find) { |*| 7 }
+      client.define_singleton_method(:durable_lock) { |*| true }
+      client.define_singleton_method(:durable_unlock) { |*| true }
+      client.define_singleton_method(:durable_load) { |_, path| File.write(path, 'new') }
+      rename = File.method(:rename)
+      mount = "#{File.expand_path(dir)}/"
+      move =
+        lambda do |from, to|
+          raise(Errno::EXDEV) unless File.expand_path(from).start_with?(mount)
+          rename.call(from, to)
+        end
+      File.stub(:rename, move) do
+        BazaRb.stub(:new, client) { Judges::Download.new(Loog::NULL).run({}, ['job', file]) }
+      end
+      assert_equal('new', File.read(file))
+      assert_equal('previous', File.read(backup))
+      assert_equal(%w[backup.fb data.fb], Dir.children(dir).sort)
+    end
+  end
+
   def test_keeps_local_file_on_failure
     WebMock.disable_net_connect!
     stub_request(:get, 'http://example.org/durable-find?file=data.fb&pname=myjob').to_return(body: '7')
