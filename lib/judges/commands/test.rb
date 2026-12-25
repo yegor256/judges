@@ -217,7 +217,7 @@ class Judges::Test
             vv = id
             id += 1
           end
-          (vv.is_a?(Array) ? vv : [vv]).each { |v| f.public_send(:"#{k}=", v) }
+          (vv.is_a?(Array) ? vv : [vv]).each { |v| f.public_send(:"#{k}=", v.dup) }
         end
       end
     end
