@@ -516,6 +516,35 @@ class TestTest < Minitest::Test
     end
   end
 
+  def test_isolates_repeated_strings
+    Dir.mktmpdir do |dir|
+      save_it(
+        File.join(dir, 'foo/foo.rb'),
+        <<~RUBY
+          first = $fb.query('(eq _id 1)').each.first
+          first.label.upcase!
+          first['tag'].last.upcase!
+        RUBY
+      )
+      save_it(
+        File.join(dir, 'foo/twice.yml'),
+        <<~YAML
+          repeat: 2
+          input:
+            - _id: 1
+              label: alpha
+              tag: [one, two]
+          expected:
+            - /fb/f[_id=1 and label='ALPHA' and tag/v[2]='TWO']
+            - /fb/f[_id=2 and label='alpha' and tag/v[2]='two']
+        YAML
+      )
+      loog = Loog::Buffer.new
+      Judges::Test.new(loog).run({}, [dir])
+      assert_includes(loog.to_s, '1 tests passed')
+    end
+  end
+
   def test_renumbers_id_given_as_array
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.bar = 1')
