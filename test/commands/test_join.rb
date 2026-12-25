@@ -15,6 +15,27 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class TestJoin < Minitest::Test
+  def test_joins_with_text_identifiers
+    [[['invoice-7'], 1], [[9, 'invoice-7'], 10], [[9, '10'], 11]].each do |ids, following|
+      Dir.mktmpdir do |dir|
+        master = File.join(dir, 'master.fb')
+        slave = File.join(dir, 'slave.fb')
+        target = Factbase.new
+        ids.each { |id| target.insert._id = id }
+        incoming = Factbase.new
+        2.times { |i| incoming.insert._id = i + 1 }
+        File.binwrite(master, target.export)
+        File.binwrite(slave, incoming.export)
+        Judges::Join.new(Loog::NULL).run({}, [master, slave])
+        joined = Factbase.new
+        joined.import(File.binread(master))
+        values = joined.query('(always)').map { |fact| fact['_id'].first }
+        assert_equal(ids + [following, following + 1], values)
+        assert_equal(values.size, values.map(&:to_s).uniq.size)
+      end
+    end
+  end
+
   def test_simple_join
     Dir.mktmpdir do |d|
       master = File.join(d, 'master.fb')

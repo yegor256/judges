@@ -60,7 +60,8 @@ class Judges::Join
   # @param [Factbase] other The factbase to copy from
   # @return [Factbase] The factbase that was copied into
   def absorb(fb, other)
-    max = fb.query('(max _id)').one || 0
+    ids = fb.query('(exists _id)').lazy.flat_map { |fact| fact['_id'] }
+    max = ids.map { |id| id.is_a?(String) ? Integer(id, 10, exception: false) : id }.grep(Numeric).max || 0
     other.query('(always)').each do |f|
       n = fb.insert
       f.all_properties.each do |k|
