@@ -498,6 +498,26 @@ class TestTest < Minitest::Test
     end
   end
 
+  def test_restores_the_calling_judge
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'child/child.rb'), '$fb.insert.what = $judge')
+      save_it(File.join(dir, 'parent/parent.rb'), <<~RUBY)
+        child = Judges::Judge.new(File.expand_path('../child', __dir__), nil, $loog)
+        $local[:who] = $judge
+        child.run($fb, {}, {}, $options)
+        $fb.insert.what = $local.fetch(:who)
+      RUBY
+      save_it(File.join(dir, 'parent/nested.yml'), <<~YAML)
+        expected:
+          - /fb/f[what='child']
+          - /fb/f[what='parent']
+      YAML
+      loog = Loog::Buffer.new
+      Judges::Test.new(loog).run({ 'judge' => ['parent'] }, [dir])
+      assert_includes(loog.to_s, '1 tests passed')
+    end
+  end
+
   def test_shares_global_with_before_judge
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'setup/setup.rb'), '$global[:token] = "abc"')
