@@ -108,8 +108,13 @@ class Judges::Judge
       ENV.replace(env)
     end
   ensure
+    restore(previous)
+  end
+
+  def restore(previous)
     $fb, $judge, $options, $loog, $global, $local, $epoch, $kickoff = previous
   end
+  private :restore
 
   # Returns the name of the judge.
   #
