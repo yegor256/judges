@@ -154,6 +154,19 @@ class TestEval < Minitest::Test
     $fb = previous
   end
 
+  def test_loads_a_relative_helper
+    Dir.mktmpdir do |dir|
+      Dir.chdir(dir) do
+        File.write('seed.rb', '$fb.insert.what = "from local file"')
+        file = File.join('output', 'base.fb')
+        Judges::Eval.new(Loog::NULL).run({}, [file, 'require_relative "seed"'])
+        fb = Factbase.new
+        fb.import(File.binread(file))
+        assert_equal('from local file', fb.query('(always)').first.what)
+      end
+    end
+  end
+
   def test_isolates_eval_from_impex_local
     Dir.mktmpdir do |d|
       file = File.join(d, 'base.fb')
