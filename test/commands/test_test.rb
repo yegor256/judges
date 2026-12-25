@@ -363,6 +363,23 @@ class TestTest < Minitest::Test
     end
   end
 
+  def test_matches_the_original_server_error
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), <<~RUBY)
+        msg = ('upstream response ' * 9) + 'maintenance window'
+        raise Octokit::ServerError.new(method: :get, url: 'https://example.org/jobs', status: 503, body: msg)
+      RUBY
+      pack = File.join(dir, 'foo/error.yml')
+      save_it(pack, 'expected_failure: [maintenance window]')
+      Judges::Test.new(Loog::NULL).run({}, [dir])
+      save_it(pack, 'expected_failure: ["..."]')
+      loog = Loog::Buffer.new
+      assert_raises(StandardError) { Judges::Test.new(loog).run({}, [dir]) }
+      assert_includes(loog.to_s, 'not what was expected')
+      refute_includes(loog.to_s, 'maintenance window')
+    end
+  end
+
   def test_with_expected_failure_multiple_integers
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), 'raise "Gateway error: 502";')
