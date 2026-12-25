@@ -9,6 +9,7 @@ require 'json'
 require 'loog'
 require 'nokogiri'
 require 'online'
+require 'open3'
 require 'os'
 require 'qbash'
 require 'securerandom'
@@ -290,6 +291,32 @@ class TestPrint < Minitest::Test
       assert_path_exists(y)
       Judges::Print.new(Loog::NULL).run({ 'format' => 'yaml', 'auto' => true }, [f])
       assert_equal(File.mtime(y), File.mtime(y))
+    end
+  end
+
+  def test_reprints_for_factbase_version
+    Dir.mktmpdir do |dir|
+      input = File.join(dir, 'base.fb')
+      File.binwrite(input, Factbase.new.export)
+      _, err, status = Open3.capture3(RbConfig.ruby, '-I', File.expand_path('../../lib', __dir__), '-e', <<~RUBY, input)
+        class Factbase
+          VERSION = '0.0.1'
+        end
+        require 'loog'
+        require 'judges/commands/print'
+        %w[xml html].each do |format|
+          opts = { 'format' => format, 'offline' => true }
+          Judges::Print.new(Loog::NULL).run(opts, [ARGV.first, ARGV.first + '.' + format])
+        end
+      RUBY
+      assert_predicate(status, :success?, err)
+      %w[xml html].each do |format|
+        path = "#{input}.#{format}"
+        assert_includes(File.read(path), '0.0.1')
+        Judges::Print.new(Loog::NULL).run({ 'format' => format, 'offline' => true }, [input, path])
+        assert_includes(File.read(path), Factbase::VERSION)
+        refute_includes(File.read(path), '0.0.1')
+      end
     end
   end
 

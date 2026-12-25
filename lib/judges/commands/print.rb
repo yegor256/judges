@@ -104,9 +104,9 @@ class Judges::Print
 
   def stamp(opts, fmt)
     keys = fmt == 'html' ? OUTPUT_OPTIONS : DATA_OPTIONS
-    Digest::SHA256.hexdigest(
-      keys.map { |key| "#{key}=#{key == 'format' ? fmt : opts[key].inspect}" }.join("\n")
-    )
+    values = keys.map { |key| "#{key}=#{key == 'format' ? fmt : opts[key].inspect}" }
+    values << "factbase-version=#{Factbase::VERSION}" if %w[xml html].include?(fmt)
+    Digest::SHA256.hexdigest(values.join("\n"))
   end
 
   def cached?(output, sidecar, stamp)
