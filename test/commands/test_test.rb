@@ -420,6 +420,27 @@ class TestTest < Minitest::Test
     end
   end
 
+  def test_matches_a_nested_timeout
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), "raise Timeout::Error, 'queue wait expired'")
+      save_it(File.join(dir, 'foo/x.yml'), "timeout: 30\nexpected_failure: [queue wait expired]\n")
+      save_it(File.join(dir, 'foo/untimed.yml'), "expected_failure: [queue wait expired]\n")
+      loog = Loog::Buffer.new
+      Judges::Test.new(loog).run({}, [dir])
+      assert_includes(loog.to_s, '2 tests passed')
+    end
+  end
+
+  def test_rejects_an_expired_pack
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), 'sleep(5)')
+      save_it(File.join(dir, 'foo/x.yml'), "timeout: 0.1\nexpected_failure: true\n")
+      loog = Loog::Buffer.new
+      assert_raises(StandardError) { Judges::Test.new(loog).run({}, [dir]) }
+      assert_includes(loog.to_s, 'Test timed out after 0.1 seconds')
+    end
+  end
+
   def test_with_timeout_failure
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), 'sleep(10)')

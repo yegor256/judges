@@ -271,10 +271,10 @@ class Judges::Test
   end
 
   def capture(fbx, judge, options, timeout, global)
-    if timeout
-      Timeout.timeout(timeout) { judge.run(fbx, global, {}, options) }
-    else
+    Timeout.timeout(timeout || nil) do
       judge.run(fbx, global, {}, options)
+    rescue Timeout::Error => e
+      return e
     end
     nil
   rescue Timeout::Error
