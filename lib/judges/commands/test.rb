@@ -5,7 +5,6 @@
 
 require 'backtrace'
 require 'elapsed'
-require 'ellipsized'
 require 'factbase'
 require 'factbase/to_xml'
 require 'loog'
@@ -15,6 +14,7 @@ require_relative '../../judges'
 require_relative '../../judges/categories'
 require_relative '../../judges/judges'
 require_relative '../../judges/options'
+require_relative '../../judges/test_labels'
 require_relative '../../judges/to_rel'
 
 # The +test+ command.
@@ -181,6 +181,7 @@ class Judges::Test
 
   def print_test_summary(times, errors, tested, tests)
     unless times.empty?
+      labels = Judges::TestLabels.new(times.keys)
       fmt = "%-60s\t%9s\t%-9s"
       @loog.info(
         [
@@ -188,7 +189,7 @@ class Judges::Test
           format(fmt, 'Script', 'Seconds', 'Result'),
           format(fmt, '---', '---', '---'),
           times.sort_by { |_, v| v }.reverse.map do |script, sec|
-            format(fmt, script.ellipsized(50), format('%.3f', sec), errors.include?(script) ? 'ERROR' : 'OK')
+            format(fmt, labels[script], format('%.3f', sec), errors.include?(script) ? 'ERROR' : 'OK')
           end.join("\n  ")
         ].join("\n  ")
       )
