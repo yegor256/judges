@@ -225,11 +225,11 @@ class Judges::Test
 
   def repetitions(value)
     return 1 if value.nil?
-    count = value.is_a?(String) ? Integer(value, 10, exception: false) : Integer(value, exception: false)
-    invalid = count.nil? || (value.is_a?(Numeric) && count != value)
+    count = value.is_a?(String) ? Integer(value, 10, exception: false) : value
+    invalid = !count.is_a?(Numeric) || !count.finite? || count != count.to_i
     raise(ArgumentError, "Expected a whole number for repeat, got #{value.inspect}") if invalid
     raise(ArgumentError, 'The repeat value must be at least 1') if count < 1
-    count
+    count.to_i
   end
 
   # Test a single test in a single judge and raise exception if the test fails.

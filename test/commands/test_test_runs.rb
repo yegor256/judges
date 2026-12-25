@@ -12,11 +12,11 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class TestTestRuns < Minitest::Test
-  def test_refuses_partial_repeat_counts
+  def test_refuses_invalid_repeat_counts
     Dir.mktmpdir do |dir|
       save_it(File.join(dir, 'foo/foo.rb'), '$fb.insert.what = "tested"')
       pack = File.join(dir, 'foo/simple.yml')
-      invalid = ['2.5', "'2 copies'"]
+      invalid = ['2.5', "'2 copies'", '1970-01-01 00:00:02 Z']
       (invalid + ["'02'", '2.0']).each do |repeat|
         save_it(pack, "repeat: #{repeat}\ninput:\n  - num: 1\nexpected:\n  - /fb[count(f)=3]")
         loog = Loog::Buffer.new
