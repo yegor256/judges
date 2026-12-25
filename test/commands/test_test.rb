@@ -455,6 +455,20 @@ class TestTest < Minitest::Test
     end
   end
 
+  def test_distinguishes_long_pack_names
+    Dir.mktmpdir do |dir|
+      judge = 'code-contribution-was-rewarded'
+      save_it(File.join(dir, judge, "#{judge}.rb"), '$fb.insert.what = "accepted"')
+      save_it(File.join(dir, judge, 'first-contribution-with-review.yml'), 'expected: ["/fb/f[what]"]')
+      save_it(File.join(dir, judge, 'repeat-contribution-with-review.yml'), 'expected: ["/fb/f[missing]"]')
+      loog = Loog::Buffer.new
+      assert_raises(StandardError) { Judges::Test.new(loog).run({}, [dir]) }
+      table = loog.to_s.split('Test summary:').last
+      assert_match(/first-contribution-with-review\s+\d+\.\d+\s+OK/, table)
+      assert_match(/repeat-contribution-with-review\s+\d+\.\d+\s+ERROR/, table)
+    end
+  end
+
   def test_ellipsized_long_script_name
     Dir.mktmpdir do |d|
       save_it(
