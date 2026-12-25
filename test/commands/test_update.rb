@@ -95,12 +95,12 @@ class TestUpdate < Minitest::Test
     Dir.mktmpdir do |d|
       save_it(
         File.join(d, 'foo/foo.rb'),
-        '$fb.insert.foo = 1; Thread.handle_interrupt(Exception => :never) { sleep 0.1 }'
+        '$fb.insert.foo = 1; Thread.handle_interrupt(Exception => :never) { sleep 2.25 }'
       )
       file = File.join(d, 'base.fb')
       churn = File.join(d, 'churn.txt')
       Judges::Update.new(Loog::NULL).run(
-        { 'lifetime' => 0.05, 'timeout' => 0.01, 'quiet' => true, 'churn' => churn }, [d, file]
+        { 'lifetime' => 2, 'timeout' => 1, 'quiet' => true, 'churn' => churn }, [d, file]
       )
       fb = Factbase.new
       fb.import(File.binread(file))
@@ -634,13 +634,15 @@ class TestUpdate < Minitest::Test
           timeouts << sec
           block.call
         end
+      now = Time.now
+      update = Time.stub(:now, now - 1.5) { Judges::Update.new(Loog::NULL) }
       Timeout.stub(:timeout, fake) do
-        update = Judges::Update.new(Loog::NULL)
-        update.instance_variable_set(:@start, Time.now - 1.5)
-        update.run({ 'lifetime' => 4.0, 'max-cycles' => 0, 'quiet' => true }, [d, file])
+        Time.stub(:now, now) do
+          update.run({ 'lifetime' => 4.0, 'max-cycles' => 0, 'quiet' => true }, [d, file])
+        end
       end
       assert_equal(1, timeouts.size)
-      assert_in_delta(2.5, timeouts.first, 0.2)
+      assert_in_delta(2.5, timeouts.first, 0.0001)
       assert_operator(timeouts.first, :<, 4.0)
     end
   end
