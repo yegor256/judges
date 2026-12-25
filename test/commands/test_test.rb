@@ -262,6 +262,23 @@ class TestTest < Minitest::Test
     end
   end
 
+  def test_rejects_a_library_failure
+    Dir.mktmpdir do |dir|
+      jobs = File.join(dir, 'jobs')
+      lib = File.join(dir, 'lib')
+      helper = File.join(lib, 'loader.rb')
+      marker = File.join(dir, 'ran')
+      save_it(File.join(jobs, 'foo/foo.rb'), "File.write(#{marker.inspect}, 'yes'); raise 'bad input'")
+      save_it(File.join(jobs, 'foo/x.yml'), 'expected_failure: [bad input]')
+      save_it(helper, "raise 'bad input'")
+      assert_raises(StandardError) { Judges::Test.new(Loog::NULL).run({ 'lib' => lib }, [jobs]) }
+      refute_path_exists(marker)
+      save_it(helper, 'nil')
+      Judges::Test.new(Loog::NULL).run({ 'lib' => lib }, [jobs])
+      assert_equal('yes', File.read(marker))
+    end
+  end
+
   def test_with_expected_failure
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), 'raise "this is intentional";')
