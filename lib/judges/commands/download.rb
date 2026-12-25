@@ -69,14 +69,15 @@ class Judges::Download
   # @param [String] path The destination path
   # @param [String] name The durable file name
   def download(baza, id, path, name)
-    Dir.mktmpdir do |dir|
+    parent = File.dirname(path)
+    FileUtils.mkdir_p(parent)
+    Dir.mktmpdir('.judges-', parent) do |dir|
       downloaded = File.join(dir, name)
       baza.durable_load(id, downloaded)
       if Judges::DurablePlaceholder.incomplete?(downloaded)
         raise(StandardError, "Durable ##{id} is an incomplete upload; retry 'judges upload'")
       end
-      FileUtils.mkdir_p(File.dirname(path))
-      FileUtils.mv(downloaded, path)
+      File.rename(downloaded, path)
     end
   end
 end
