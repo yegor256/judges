@@ -3,6 +3,8 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Yegor Bugayenko
 # SPDX-License-Identifier: MIT
 
+require 'open3'
+require 'tmpdir'
 require_relative 'test__helper'
 
 # Test.
@@ -26,6 +28,20 @@ class TestBin < Minitest::Test
       $stdout = before
     end
     assert_includes(s, Judges::VERSION, s)
+  end
+
+  def test_ascii_command_failure
+    Dir.mktmpdir do |dir|
+      command = [{ 'GLI_TESTING' => nil }, RbConfig.ruby, File.expand_path('../bin/judges', __dir__), '--offline']
+      args = ['inspect', 'missing→.fb']
+      _, plain, original = Open3.capture3(*command, *args, chdir: dir)
+      _, ascii, converted = Open3.capture3(*command, '--ascii', *args, chdir: dir)
+      refute_predicate(original, :success?)
+      assert_equal(original.exitstatus, converted.exitstatus)
+      assert_includes(plain, 'error: The factbase is absent at missing→.fb')
+      assert_includes(ascii, 'error: The factbase is absent at missing->.fb')
+      assert_predicate(ascii, :ascii_only?)
+    end
   end
 
   def test_update_lifetime_flag_type
