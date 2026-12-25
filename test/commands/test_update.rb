@@ -44,6 +44,28 @@ class TestUpdate < Minitest::Test
     end
   end
 
+  def test_keeps_sources_out_of_churn
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'facts.fb')
+      judge = File.join(dir, 'foo/foo.rb')
+      lib = File.join(dir, 'lib')
+      helper = File.join(lib, 'math.rb')
+      aliasing = File.join(dir, 'churn.txt')
+      save_it(judge, '$fb.insert.score = 7')
+      save_it(helper, '1 + 1')
+      File.link(helper, aliasing)
+      [judge, aliasing].each do |output|
+        opts = { 'churn' => output, 'lib' => lib, 'max-cycles' => 1 }
+        error = assert_raises(ArgumentError) { Judges::Update.new(Loog::NULL).run(opts, [dir, file]) }
+        assert_includes(error.message, 'churn')
+        assert_includes(error.message, 'Ruby source')
+        refute_path_exists(file)
+        assert_equal('$fb.insert.score = 7', File.read(judge))
+        assert_equal('1 + 1', File.read(helper))
+      end
+    end
+  end
+
   def test_build_factbase_from_scratch
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), 'return if $fb.size > 2; $fb.insert.zzz = $options.foo_bar + 1')
