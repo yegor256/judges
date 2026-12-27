@@ -70,6 +70,26 @@ class TestImport < Minitest::Test
     end
   end
 
+  def test_preserves_the_batch_on_failure
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'base.fb')
+      original = Factbase.new
+      original.insert.what = 'existing'
+      previous = original.export
+      File.binwrite(file, previous)
+      yaml = File.join(dir, 'input.yml')
+      File.write(yaml, "- what: first\n- what: {nested: map}\n")
+      importer = Judges::Import.new(Loog::NULL)
+      assert_includes(assert_raises(StandardError) { importer.run({}, [yaml, file]) }.message, "type 'Hash'")
+      assert_equal(previous, File.binread(file), 'a failed batch must preserve the destination')
+      File.write(yaml, "- what: first\n- what: second\n")
+      importer.run({}, [yaml, file])
+      restored = Factbase.new
+      restored.import(File.binread(file))
+      assert_equal(%w[existing first second], restored.query('(always)').each.map(&:what).sort)
+    end
+  end
+
   def test_refuses_a_file_that_is_not_an_array
     Dir.mktmpdir do |d|
       yaml = File.join(d, 'input.yml')
