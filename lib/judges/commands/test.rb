@@ -134,7 +134,7 @@ class Judges::Test
   end
 
   def skip_test?(buf, path, yaml, opts)
-    if yaml['skip']
+    if yaml['skip'] && yaml['skip'] != 'false'
       buf.info("Skipped #{path.to_rel}")
       return true
     end
