@@ -5,7 +5,8 @@
 
 require_relative 'test__helper'
 
-# Tests that the stylesheet keeps its pale labels readable on the white page.
+# Tests that the stylesheet keeps its pale labels readable on the white page
+# and its table headers visible below the 1024px breakpoint.
 # Author:: Yegor Bugayenko (yegor256@gmail.com)
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
@@ -20,6 +21,26 @@ class TestAssets < Minitest::Test
 
   def test_empty_marker_is_readable_on_white
     assert_operator(contrast(color('.empty')), :>=, 4.5, 'the .empty marker is too pale on white')
+  end
+
+  def test_header_stays_visible
+    css = File.read(File.join(__dir__, '../assets/index.css')).gsub(%r{/\*.*?\*/}m, '')
+    rule = css[/table\s+thead\s*\{[^}]*\}/]
+    refute_nil(rule, 'the "table thead" rule is missing')
+    assert_match(/display:\s*table-header-group/, rule)
+    refute_match(/!important/, rule)
+    before = css[0...css.index(rule)]
+    assert_equal(0, before.count('{') - before.count('}'), 'the rule must not sit inside a media query')
+  end
+
+  # Tacit hides thead, so our stylesheet has to win the cascade by loading after it.
+  def test_css_loads_after_tacit
+    xsl = File.read(File.join(__dir__, '../assets/index.xsl'))
+    tacit = xsl.index('tacit-css')
+    local = xsl.index('yegor256.github.io/judges/assets/index.css')
+    refute_nil(tacit, 'Tacit is not linked')
+    refute_nil(local, 'the local stylesheet is not linked')
+    assert_operator(tacit, :<, local, 'index.css must load after Tacit')
   end
 
   private
