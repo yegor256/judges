@@ -9,6 +9,12 @@
     "diff-lcs",
     "yard"
   ],
+  "packageRules": [
+    {
+      "matchPackageNames": ["simplecov"],
+      "allowedVersions": "<1.4"
+    }
+  ],
   "automerge": true,
   "platformAutomerge": false
 }
