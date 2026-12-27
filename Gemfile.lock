@@ -172,7 +172,7 @@ GEM
     online (0.3.0)
       openssl (>= 3)
       timeout (~> 0.4)
-    openssl (4.0.2)
+    openssl (4.1.0)
     os (1.1.4)
     ostruct (0.6.3)
     others (0.1.1)

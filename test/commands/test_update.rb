@@ -114,9 +114,10 @@ class TestUpdate < Minitest::Test
       save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.foo = 1; sleep 10')
       file = File.join(d, 'base.fb')
       log = Loog::Buffer.new
-      update = Judges::Update.new(log)
-      update.instance_variable_set(:@start, Time.now - 1.9)
-      update.run({ 'lifetime' => 2, 'timeout' => 1, 'quiet' => true }, [d, file])
+      Judges::Update.new(log).then do |update|
+        sleep(1.25)
+        update.run({ 'lifetime' => 2, 'timeout' => 1, 'quiet' => true }, [d, file])
+      end
       assert_includes(log.to_s, 'Had to stop due to the --lifetime=2')
       refute_includes(log.to_s, 'Terminated due to --timeout=1')
       fb = Factbase.new
@@ -807,6 +808,25 @@ class TestUpdate < Minitest::Test
       )
       assert_includes(loog.to_s, 'Update completed in 1 cycle(s), did nothing')
       assert_match(%r{alpha\s+\d\.\d{3}\s+1\s+N/A\s+ERROR}, loog.to_s)
+    end
+  end
+
+  def test_rechecks_churn_after_creating_the_factbase
+    skip('Creating symbolic links requires extra privileges on Windows') if Gem.win_platform?
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'sample/sample.rb'), '$fb.insert.value = 42')
+      file = File.join(dir, 'base.fb')
+      churn = File.join(dir, 'churn.txt')
+      File.symlink(file, churn)
+      assert_includes(
+        assert_raises(ArgumentError) do
+          Judges::Update.new(Loog::NULL).run({ 'churn' => churn, 'max-cycles' => 1 }, [dir, file])
+        end.message,
+        'churn'
+      )
+      fb = Factbase.new
+      fb.import(File.binread(file))
+      assert_equal(42, fb.query('(always)').first.value)
     end
   end
 

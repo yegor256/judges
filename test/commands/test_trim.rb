@@ -28,6 +28,31 @@ class TestTrim < Minitest::Test
     end
   end
 
+  def test_trims_only_the_first_match_without_ids
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'base.fb')
+      fb = Factbase.new
+      [7, 7, 3].each { |value| fb.insert.score = value }
+      File.binwrite(file, fb.export)
+      Judges::Trim.new(Loog::NULL).run({ 'query' => '(head 1 (always))' }, [file])
+      after = Factbase.new
+      after.import(File.binread(file))
+      assert_equal([{ 'score' => [7] }, { 'score' => [3] }], after.each.to_a)
+    end
+  end
+
+  def test_keeps_nonmatching_facts_with_a_shared_id
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'base.fb')
+      rows = [7, 3].map { |n| { '_id' => [1], '_judges_row' => [2], 'score' => [n] } }
+      File.binwrite(file, Factbase.new(rows).export)
+      Judges::Trim.new(Loog::NULL).run({ 'query' => '(eq score 7)' }, [file])
+      after = Factbase.new
+      after.import(File.binread(file))
+      assert_equal([rows.last], after.each.to_a)
+    end
+  end
+
   def test_trims_factbase
     Dir.mktmpdir do |d|
       file = File.join(d, 'base.fb')
