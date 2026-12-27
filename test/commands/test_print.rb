@@ -54,6 +54,25 @@ class TestPrint < Minitest::Test
     end
   end
 
+  def test_refuses_cache_sidecar_linked_to_output
+    skip('Creating symbolic links requires extra privileges on Windows') if OS.windows?
+    Dir.mktmpdir do |dir|
+      source = File.join(dir, 'source.fb')
+      File.binwrite(source, Factbase.new.export)
+      command = Judges::Print.new(Loog::NULL)
+      output = File.join(dir, 'report.json')
+      sidecar = "#{output}.judges-options"
+      File.symlink(output, sidecar)
+      assert_raises(ArgumentError) { command.run({ 'format' => 'json' }, [source, output]) }
+      refute_path_exists(output)
+      File.unlink(sidecar)
+      File.write(output, 'untouched')
+      File.link(output, sidecar)
+      assert_raises(ArgumentError) { command.run({ 'format' => 'json', 'force' => true }, [source, output]) }
+      assert_equal('untouched', File.read(output))
+    end
+  end
+
   def test_rejects_input_as_cache_sidecar
     Dir.mktmpdir do |dir|
       output = File.join(dir, 'report.json')
