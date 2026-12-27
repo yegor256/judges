@@ -39,7 +39,7 @@ class Judges::Upload
     raise(ArgumentError, "File contains the incomplete upload marker: #{path}") if Judges::DurablePlaceholder.incomplete?(path)
     name = File.basename(path)
     baza = BazaRb.new(
-      opts['host'], opts['port'].to_i, opts['token'],
+      opts['host'], (opts['port'] || (opts['ssl'] ? 443 : 80)).to_i, opts['token'],
       ssl: opts['ssl'],
       timeout: (opts['timeout'] || 30).to_f,
       loog: @loog,
