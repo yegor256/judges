@@ -138,11 +138,9 @@ class Judges::Test
       buf.info("Skipped #{path.to_rel}")
       return true
     end
-    unless Judges::Categories.new(opts['enable'], opts['disable']).ok?(yaml['category'])
-      buf.info("Skipped #{path.to_rel} because of its category")
-      return true
-    end
-    false
+    return false if Judges::Categories.new(opts['enable'], opts['disable']).ok?(yaml['category'])
+    buf.info("Skipped #{path.to_rel} because of its category")
+    true
   end
 
   def run_single_test(judge, buf, opts, judges, yaml, badge)
@@ -150,6 +148,7 @@ class Judges::Test
     raise(ArgumentError, 'The runs value must be at least 1') if runs < 1
     raise(ArgumentError, 'The runs value must be a whole number') unless Integer(runs, exception: false) == runs
     timeout = yaml['timeout']
+    raise(ArgumentError, 'Empty expected_failure entry') if Array(yaml['expected_failure']).map(&:to_s).include?('')
     if timeout.is_a?(Numeric) && !timeout.finite?
       raise(ArgumentError, "A finite timeout is expected, but #{timeout.inspect} provided")
     end
