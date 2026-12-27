@@ -205,8 +205,8 @@
         </xsl:call-template>
       </xsl:when>
       <xsl:otherwise>
-        <th>
-          <xsl:text> </xsl:text>
+        <th scope="col">
+          <xsl:text>Other properties</xsl:text>
         </th>
       </xsl:otherwise>
     </xsl:choose>
