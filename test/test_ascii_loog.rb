@@ -65,6 +65,19 @@ class TestAsciiLoog < Minitest::Test
     assert_respond_to(loog, :debug)
   end
 
+  def test_converts_lazy_messages_only_when_logged
+    buf = Loog::Buffer.new
+    buf.level = Logger::INFO
+    loog = Judges::AsciiLoog.new(buf)
+    loog.info { '✓ ready' }
+    loog.warn('builder') { '⚠ warning' }
+    loog.debug { flunk('A disabled debug block must not run') }
+    loog.fatal('✗ failed')
+    assert_includes(buf.to_s, '+ ready')
+    assert_includes(buf.to_s, '! warning')
+    assert_includes(buf.to_s, '! failed')
+  end
+
   def test_mixed_unicode_and_ascii
     buf = Loog::Buffer.new
     Judges::AsciiLoog.new(buf).info('Mixed: 👍 success and ❌ failure')
