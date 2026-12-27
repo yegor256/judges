@@ -64,7 +64,7 @@ class Judges::Options
   #   merged = opts1 + opts2
   #   # merged now has token=xyz, debug=true, verbose=true
   def +(other)
-    h = to_h.dup
+    h = to_h
     other.to_h.each do |k, v|
       h[k] = v
     end
@@ -114,6 +114,7 @@ class Judges::Options
   #   Judges::Options.new("message=hello\\,world").to_h # => { MESSAGE: "hello,world" }
   def to_h
     @to_h ||= normalize_to_h
+    @to_h.transform_values(&:dup)
   end
 
   private
