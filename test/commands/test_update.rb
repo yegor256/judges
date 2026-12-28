@@ -17,6 +17,28 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class TestUpdate < Minitest::Test
+  def test_keeps_events_sharing_the_summary_id
+    [false, true].each do |log|
+      Dir.mktmpdir do |dir|
+        save_it(File.join(dir, 'foo/foo.rb'), 'nil')
+        file = File.join(dir, 'base.fb')
+        fb = Factbase.new
+        event = fb.insert
+        event._id = 7
+        event.what = 'event'
+        summary = fb.insert
+        summary._id = 7
+        summary.what = 'event' if log
+        summary.what = 'judges-summary'
+        File.binwrite(file, fb.export)
+        Judges::Update.new(Loog::NULL).run({ 'log' => log, 'summary' => 'add', 'max-cycles' => 1 }, [dir, file])
+        after = Factbase.new
+        after.import(File.binread(file))
+        assert_equal([['event'], ['judges-summary']], after.each.map { |fact| fact['what'] })
+      end
+    end
+  end
+
   def test_rejects_churn_that_references_the_input
     links = %i[symlink hardlink]
     %i[same relative symlink hardlink missing].each do |mode|
