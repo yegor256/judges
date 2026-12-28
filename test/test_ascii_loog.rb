@@ -57,6 +57,14 @@ class TestAsciiLoog < Minitest::Test
     mock.verify
   end
 
+  def test_forwards_keywords_to_logger_extensions
+    logger = Object.new
+    logger.define_singleton_method(:tagged) { |tag, level:, &block| [tag, level, block.call] }
+    wrapped = Judges::AsciiLoog.new(logger)
+    assert_respond_to(wrapped, :tagged)
+    assert_equal(['sync', :info, 'complete'], wrapped.tagged('sync', level: :info) { 'complete' })
+  end
+
   def test_responds_to_original_logger_methods
     loog = Judges::AsciiLoog.new(Loog::Buffer.new)
     assert_respond_to(loog, :info)
