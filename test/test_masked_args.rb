@@ -109,4 +109,14 @@ class TestMaskedArgs < Minitest::Test
     refute_includes(line, 'with', line)
     assert_equal('--token secr\*\*\*\*\*\*\*\*\*\*\*ces\!', line)
   end
+
+  def test_masks_spaced_and_comma_values_in_options
+    comma = Judges::MaskedArgs.new(['--option', 'github_token=first_part,second_secret_1234']).to_s
+    refute_includes(comma, 'second_secret', comma)
+    refute_includes(comma, 'part', comma)
+    spaced = Judges::MaskedArgs.new(['--option', 'github_token = ghp_secret123456']).to_s
+    refute_includes(spaced, 'secret', spaced)
+    glued = Judges::MaskedArgs.new(['--option=github_token = abc,def_secret_9999']).to_s
+    refute_includes(glued, 'def_secret', glued)
+  end
 end
