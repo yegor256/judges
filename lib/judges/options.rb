@@ -35,7 +35,12 @@ class Judges::Options
   # @example Initialize with hash
   #   options = Judges::Options.new({ token: "abc123", debug: true })
   def initialize(pairs = nil)
-    @pairs = pairs.dup
+    @pairs =
+      case pairs
+      when Array then pairs.map(&:dup)
+      when Hash then pairs.transform_values { |value| value.is_a?(String) ? value.dup : value }
+      else pairs.dup
+      end
   end
 
   # Check if options are empty.
