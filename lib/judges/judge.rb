@@ -72,13 +72,14 @@ class Judges::Judge
     $global = global
     $global.delete(:fb)
     $local = local
-    $epoch = @epoch
+    $epoch = @epoch.dup
     $kickoff = Time.now
     unless @lib.nil?
       raise(StandardError, "Lib dir #{@lib.to_rel} is absent") unless File.exist?(@lib)
       raise(StandardError, "Lib #{@lib.to_rel} is not a directory") unless File.directory?(@lib)
       Dir.glob('*.rb', base: @lib).sort.each do |f|
-        require_relative(File.absolute_path(File.join(@lib, f)))
+        path = File.absolute_path(File.join(@lib, f))
+        require_relative(path) if File.file?(path)
       end
     end
     s = File.join(@dir, script)
@@ -111,11 +112,6 @@ class Judges::Judge
     restore(previous)
   end
 
-  def restore(previous)
-    $fb, $judge, $options, $loog, $global, $local, $epoch, $kickoff = previous
-  end
-  private :restore
-
   # Returns the name of the judge.
   #
   # The name is derived from the directory name containing the judge.
@@ -147,5 +143,11 @@ class Judges::Judge
   # @return [Array<String>] Array of absolute paths to all .yml files in the judge directory
   def tests
     Dir.glob('*.yml', base: @dir).sort.map { |f| File.join(@dir, f) }
+  end
+
+  private
+
+  def restore(previous)
+    $fb, $judge, $options, $loog, $global, $local, $epoch, $kickoff = previous
   end
 end
