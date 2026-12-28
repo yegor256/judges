@@ -32,10 +32,24 @@ class Judges::Trim
     impex = Judges::Impex.new(@loog, args[0])
     fb = impex.import
     elapsed(@loog, level: Logger::INFO) do
-      deleted = fb.query(opts['query']).delete!
+      kept = remaining(fb, opts['query'])
+      deleted = fb.size - kept.size
       throw(:'⚠️ No facts deleted') if deleted.zero?
-      impex.export(fb)
+      impex.export(kept)
       throw(:"👍 #{deleted} fact(s) deleted")
     end
+  end
+
+  private
+
+  # Track original positions in a temporary view, including when a selector
+  # returns copies and the input has missing or repeated _id values.
+  def remaining(fb, query)
+    maps = fb.each.to_a
+    key = '_judges_row'
+    key = "#{key}_" while query.to_s.include?(key) || maps.any? { |map| map.key?(key) }
+    view = Factbase.new(maps.map.with_index { |map, pos| map.merge(key => [pos]) })
+    removed = view.query(query).each.to_h { |fact| [fact[key].first, true] }
+    Factbase.new(maps.reject.with_index { |_, pos| removed.key?(pos) })
   end
 end

@@ -34,7 +34,7 @@ class Judges::Judges
   # @param [String] shuffle Prefix of judges to keep in place, all other judges are shuffled
   # @param [Array<String>] boost Names/patterns of judges to boost in priority (supports '*' wildcards)
   # @param [Array<String>] demote Names/patterns of judges to demote in priority (supports '*' wildcards)
-  # @param [Integer] seed Random seed for judge ordering (default: 0)
+  # @param [Integer] seed Random seed for judge ordering, zero for a new order on every run
   def initialize(dir, lib, loog, epoch: Time.now, shuffle: '', boost: [], demote: [], seed: 0)
     raise(ArgumentError, 'The directory is nil') if dir.nil?
     @dir = dir
@@ -58,6 +58,9 @@ class Judges::Judges
     d = File.absolute_path(File.join(@dir, name))
     raise(StandardError, "Judge #{name} doesn't exist in #{@dir}") unless File.exist?(d)
     raise(StandardError, "Judge #{name} is a file, while a directory is expected") unless File.directory?(d)
+    unless File.dirname(d) == File.absolute_path(@dir)
+      raise(ArgumentError, "Judge #{name} must be a direct subdirectory of #{@dir.to_rel}")
+    end
     s = script(d)
     raise(StandardError, "Judge #{name} has no #{File.basename(s)} inside") unless File.exist?(s)
     Judges::Judge.new(d, @lib, @loog, epoch: @epoch)
@@ -124,7 +127,9 @@ class Judges::Judges
         .map { |a| [a[0].name, a[1], a[1]] }
         .reject { |a| !@shuffle.empty? && a[0].start_with?(@shuffle) }
         .to_h { |a| [a[1], a[2]] }
-    positions = mapping.values.shuffle(random: Random.new(@seed))
+    positions = mapping.values.shuffle(
+      random: @seed.zero? ? Random.new : Random.new(@seed)
+    )
     mapping.keys.zip(positions).to_h.each do |before, after|
       good[after] = all[before]
     end

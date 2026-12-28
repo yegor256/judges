@@ -4,7 +4,40 @@
  */
 
 $(() => {
-  $('#facts').tablesorter();
+  const numberOrder = {};
+  const integer = BigInt;
+  const numeric = (value) => {
+    if (/^-?\d+$/u.test(value)) {
+      return integer(value);
+    }
+    return Number(value);
+  };
+  const headers = {};
+  const compare = (left, right, ascending) => {
+    if (left === right) {
+      return 0;
+    }
+    if (left === '' || right === '') {
+      if ((left === '') === ascending) {
+        return 1;
+      }
+      return -1;
+    }
+    const first = numeric(left);
+    const second = numeric(right);
+    return Number(first > second) - Number(first < second);
+  };
+  const text = (cell) => {
+    if (cell.classList.contains('empty')) {
+      return '';
+    }
+    return cell.textContent;
+  };
+  for (const header of document.querySelectorAll('#facts th:is([data-value-type="integer"], [data-value-type="numeric"])')) {
+    headers[header.cellIndex] = { sorter: 'text' };
+    numberOrder[header.cellIndex] = compare;
+  }
+  $('#facts').tablesorter({ headers, textExtraction: text, textSorter: numberOrder });
 });
 
 updateTime = () => {
