@@ -5,6 +5,7 @@
 
 require 'backtrace'
 require 'elapsed'
+require 'ellipsized'
 require 'factbase'
 require 'factbase/to_xml'
 require 'loog'
@@ -14,7 +15,7 @@ require_relative '../../judges'
 require_relative '../../judges/categories'
 require_relative '../../judges/judges'
 require_relative '../../judges/options'
-require_relative '../../judges/test_labels'
+require_relative '../../judges/test_summary'
 require_relative '../../judges/to_rel'
 
 # The +test+ command.
@@ -43,6 +44,7 @@ class Judges::Test
     @loog.info("Testing judges in #{dir.to_rel}...")
     misplaced(dir)
     errors = []
+    skips = []
     tested = 0
     tests = 0
     visible = []
@@ -55,7 +57,7 @@ class Judges::Test
         @loog.info("👉 Testing #{judge.script} (##{i}) in #{judge.dir.to_rel}...")
         buf = Loog::Buffer.new
         judge = judge.with_loog(buf)
-        tests += run_judge_tests(judge, buf, opts, judges, visible, times, errors)
+        tests += run_judge_tests(judge, buf, opts, judges, visible, times, errors, skips)
         tested += 1
       end
       if tested.zero? && !visible.empty? && !(opts['judge'] || []).empty?
@@ -64,7 +66,7 @@ class Judges::Test
           "No judge matches --judge=#{opts['judge'].join(',')}, while these are available: #{visible.join(', ')}"
         )
       end
-      print_test_summary(times, errors, tested, tests)
+      Judges::TestSummary.new(@loog).print(times, errors, skips, tested, tests)
     end
     unless errors.empty?
       raise(StandardError, "#{errors.size} tests failed") unless opts['quiet']
@@ -104,7 +106,7 @@ class Judges::Test
     )
   end
 
-  def run_judge_tests(judge, buf, opts, judges, visible, times, errors)
+  def run_judge_tests(judge, buf, opts, judges, visible, times, errors, skips)
     count = 0
     judge.tests.each do |f|
       tname = File.basename(f).gsub(/\.yml$/, '')
@@ -114,7 +116,10 @@ class Judges::Test
       start = Time.now
       begin
         yaml = YAML.load_file(f, permitted_classes: [Time])
-        next if skip_test?(buf, f, yaml, opts)
+        if skip_test?(buf, f, yaml, opts)
+          skips << badge
+          next
+        end
         buf.info("🛠️ Testing #{f.to_rel}:")
         count += run_single_test(judge, buf, opts, judges, yaml, badge)
       rescue StandardError, ScriptError => e
@@ -129,20 +134,21 @@ class Judges::Test
   end
 
   def skip_test?(buf, path, yaml, opts)
-    if yaml['skip']
+    if yaml['skip'] && yaml['skip'] != 'false'
       buf.info("Skipped #{path.to_rel}")
       return true
     end
-    unless Judges::Categories.new(opts['enable'], opts['disable']).ok?(yaml['category'])
-      buf.info("Skipped #{path.to_rel} because of its category")
-      return true
-    end
-    false
+    return false if Judges::Categories.new(opts['enable'], opts['disable']).ok?(yaml['category'])
+    buf.info("Skipped #{path.to_rel} because of its category")
+    true
   end
 
   def run_single_test(judge, buf, opts, judges, yaml, badge)
-    raise(ArgumentError, 'The runs value must be at least 1') if (opts['runs'] || yaml['runs'] || 1) < 1
+    runs = opts['runs'] || yaml['runs'] || 1
+    raise(ArgumentError, 'The runs value must be at least 1') if runs < 1
+    raise(ArgumentError, 'The runs value must be a whole number') unless Integer(runs, exception: false) == runs
     timeout = yaml['timeout']
+    raise(ArgumentError, 'Empty expected_failure entry') if Array(yaml['expected_failure']).map(&:to_s).include?('')
     if timeout.is_a?(Numeric) && !timeout.finite?
       raise(ArgumentError, "A finite timeout is expected, but #{timeout.inspect} provided")
     end
@@ -152,10 +158,9 @@ class Judges::Test
     yaml['before']&.each do |n|
       j = judges.get(n).with_loog(buf)
       buf.info("Running #{j.script} judge as a pre-condition...")
-      test_one(fb, opts, j, n, yaml, global:, assert: false)
+      test_one(fb, opts, j, n, yaml, global:, runs:, assert: false)
     end
-    tname = badge.split('/').last
-    test_one(fb, opts, judge, tname, yaml, global:)
+    test_one(fb, opts, judge, badge.split('/').last, yaml, global:, runs:)
     run_after_assertions(judge, buf, fb, yaml)
     1
   end
@@ -163,6 +168,7 @@ class Judges::Test
   def run_after_assertions(judge, buf, fb, yaml)
     return unless yaml['after']
     cwd = Dir.pwd
+    env = ENV.to_h
     yaml['after'].each do |rb|
       buf.info("Running #{rb} assertion script...")
       previous = [$fb, $loog]
@@ -171,33 +177,12 @@ class Judges::Test
         $loog = buf
         Timeout.timeout(yaml['timeout'] || nil) { load(File.join(judge.dir, rb), true) }
       ensure
-        $fb = previous[0]
-        $loog = previous[1]
+        $fb, $loog = previous
       end
     end
   ensure
+    ENV.replace(env) if env
     Dir.chdir(cwd) if cwd && !File.identical?('.', cwd)
-  end
-
-  def print_test_summary(times, errors, tested, tests)
-    unless times.empty?
-      labels = Judges::TestLabels.new(times.keys)
-      fmt = "%-60s\t%9s\t%-9s"
-      @loog.info(
-        [
-          'Test summary:',
-          format(fmt, 'Script', 'Seconds', 'Result'),
-          format(fmt, '---', '---', '---'),
-          times.sort_by { |_, v| v }.reverse.map do |script, sec|
-            format(fmt, labels[script], format('%.3f', sec), errors.include?(script) ? 'ERROR' : 'OK')
-          end.join("\n  ")
-        ].join("\n  ")
-      )
-    end
-    throw(:'👍 No judges tested') if tested.zero?
-    throw(:"👍 All #{tested} judge(s) but no tests passed") if tests.zero?
-    throw(:"👍 All #{tested} judge(s) and #{tests} tests passed") if errors.empty?
-    throw(:"❌ #{tested} judge(s) tested, #{errors.size} of them failed")
   end
 
   def include?(opts, name, tname = nil)
@@ -218,7 +203,7 @@ class Judges::Test
             vv = id
             id += 1
           end
-          (vv.is_a?(Array) ? vv : [vv]).each { |v| f.public_send(:"#{k}=", v) }
+          (vv.is_a?(Array) ? vv : [vv]).each { |v| f.public_send(:"#{k}=", v.dup) }
         end
       end
     end
@@ -226,11 +211,11 @@ class Judges::Test
 
   def repetitions(value)
     return 1 if value.nil?
-    count = value.is_a?(String) ? Integer(value, 10, exception: false) : Integer(value, exception: false)
-    invalid = count.nil? || (value.is_a?(Numeric) && count != value)
+    count = value.is_a?(String) ? Integer(value, 10, exception: false) : value
+    invalid = !count.is_a?(Numeric) || !count.finite? || count != count.to_i
     raise(ArgumentError, "Expected a whole number for repeat, got #{value.inspect}") if invalid
     raise(ArgumentError, 'The repeat value must be at least 1') if count < 1
-    count
+    count.to_i
   end
 
   # Test a single test in a single judge and raise exception if the test fails.
@@ -240,11 +225,11 @@ class Judges::Test
   # @param [String] tname The name of the test pack without .yml, or the name of the judge for a before judge
   # @param [Hash] yaml The YAML to be tested
   # @param [Hash] global The global hash, shared by all judges of the test
+  # @param [Integer] runs Number of times to execute the judge
   # @param [Boolean] assert Whether to check the expected XPaths after the runs
   # @return [Range] The range of runs that were made
-  def test_one(fb, opts, judge, tname, yaml, global:, assert: true)
+  def test_one(fb, opts, judge, tname, yaml, global:, runs:, assert: true)
     options = Judges::Options.new(opts['option']) + Judges::Options.new(yaml['options'])
-    runs = opts['runs'] || yaml['runs'] || 1
     timeout = yaml['timeout']
     (1..runs).each do |r|
       fbx = fb
@@ -267,15 +252,15 @@ class Judges::Test
         raise(caught)
       end
       next unless assert
-      assert(judge, tname, fb, yaml) if r == runs || yaml['assert_once'].is_a?(FalseClass)
+      assert(judge, tname, fb, yaml) if r == runs || yaml['assert_once'].to_s == 'false'
     end
   end
 
   def capture(fbx, judge, options, timeout, global)
-    if timeout
-      Timeout.timeout(timeout) { judge.run(fbx, global, {}, options) }
-    else
+    Timeout.timeout(timeout || nil) do
       judge.run(fbx, global, {}, options)
+    rescue Timeout::Error => e
+      return e
     end
     nil
   rescue Timeout::Error
@@ -293,5 +278,6 @@ class Judges::Test
     xpaths.each do |xp|
       raise(StandardError, "#{judge.name}/#{tname} doesn't match '#{xp}':\n#{xml}") if xml.xpath(xp).empty?
     end
+    raise(StandardError, "Invalid XML: #{xml.errors.first}") if xml.errors.any?(&:fatal?) && !yaml['expected'].empty?
   end
 end
