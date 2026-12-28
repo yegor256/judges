@@ -61,6 +61,7 @@ class Judges::Join
   # @return [Factbase] The factbase that was copied into
   def absorb(fb, other)
     max = fb.query('(max _id)').one || 0
+    max = max.to_i if max.is_a?(Float) && max == max.to_i
     other.query('(always)').each do |f|
       n = fb.insert
       f.all_properties.each do |k|

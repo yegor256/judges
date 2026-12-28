@@ -26,6 +26,7 @@ require_relative '../../judges/impex'
 class Judges::Print
   FORMATS = %w[yaml json xml html].freeze
   OUTPUT_OPTIONS = %w[format query title columns hidden highlighted offline factbase].freeze
+  DATA_OPTIONS = %w[format query hidden factbase].freeze
 
   # Initialize.
   # @param [Loog] loog Logging facility
@@ -62,12 +63,23 @@ class Judges::Print
       raise(ArgumentError, 'The cache sidecar must not overwrite the input factbase')
     end
     FileUtils.mkdir_p(File.dirname(o))
+    check(o, sidecar)
     stamp = stamp(opts.merge('factbase' => digest), fmt)
     return if skip?(opts, f, o, sidecar, stamp)
     elapsed(@loog, level: Logger::INFO) { write(o, sidecar, stamp, fmt, opts, fb) }
   end
 
   private
+
+  def check(output, sidecar)
+    if File.exist?(output)
+      return unless File.identical?(output, sidecar)
+    else
+      return unless File.symlink?(output) || File.symlink?(sidecar)
+      return unless File.realdirpath(output) == File.realdirpath(sidecar)
+    end
+    raise(ArgumentError, 'The cache sidecar must differ from the output')
+  end
 
   def write(output, sidecar, stamp, fmt, opts, fb)
     File.binwrite(output, render(fmt, opts, fb))
@@ -102,9 +114,10 @@ class Judges::Print
   end
 
   def stamp(opts, fmt)
-    Digest::SHA256.hexdigest(
-      OUTPUT_OPTIONS.map { |key| "#{key}=#{key == 'format' ? fmt : opts[key].inspect}" }.join("\n")
-    )
+    keys = fmt == 'html' ? OUTPUT_OPTIONS : DATA_OPTIONS
+    values = keys.map { |key| "#{key}=#{key == 'format' ? fmt : opts[key].inspect}" }
+    values << "factbase-version=#{Factbase::VERSION}" if %w[xml html].include?(fmt)
+    Digest::SHA256.hexdigest(values.join("\n"))
   end
 
   def cached?(output, sidecar, stamp)
