@@ -53,34 +53,45 @@ class Judges::Import
           end
         end
       end
-      impex.export(fb)
+      impex.export(fb) unless yaml.empty? && File.file?(args[1])
       throw(:"👍 Import of #{yaml.size} facts completed")
     end
   end
 
   private
 
-  # Read the facts out of a YAML file.
+  # Read the facts out of a YAML file, checking the original keys before
+  # a mapping with repeated names can silently drop values.
   # @param [String] file The path of the file to read
   # @return [Array] The list of facts found in it
   def facts(file)
-    yaml = YAML.load_file(file, permitted_classes: [Time])
+    doc = YAML.parse_file(file)
+    classes = Psych::ClassLoader::Restricted.new([Time.name], [])
+    reader = Psych::Visitors::NoAliasRuby.new(Psych::ScalarScanner.new(classes), classes)
+    yaml = reader.accept(doc) if doc
     raise(StandardError, "The file #{file.to_rel} is empty, nothing to import") if yaml.nil?
     unless yaml.is_a?(Array)
       raise(StandardError, "The file #{file.to_rel} must hold an array of facts, while #{yaml.class} found")
     end
     yaml.each_with_index do |fact, index|
-      if fact.is_a?(Hash)
-        fact.each do |key, values|
-          next unless values == []
-          raise(ArgumentError, "Empty list for '#{key}' in fact ##{index} of #{file.to_rel}")
-        end
-        next
+      unless fact.is_a?(Hash)
+        raise(
+          StandardError,
+          "The fact ##{index} in #{file.to_rel} must be a map of properties, while #{fact.class} found"
+        )
       end
-      raise(
-        StandardError,
-        "The fact ##{index} in #{file.to_rel} must be a map of properties, while #{fact.class} found"
-      )
+      fact.each do |key, values|
+        raise(ArgumentError, "Empty list for '#{key}' in fact ##{index} of #{file.to_rel}") if values == []
+      end
+      props = doc.root.children[index].children
+      seen = {}
+      props.each_slice(2) do |key, _|
+        name = reader.accept(key)
+        if seen.key?(name)
+          raise(ArgumentError, "Duplicate property #{name.inspect} in fact ##{index} of #{file.to_rel}, use a list")
+        end
+        seen[name] = true
+      end
     end
     yaml
   end
