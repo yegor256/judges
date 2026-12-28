@@ -74,7 +74,7 @@ class Judges::Judge
     $global = global
     $global.delete(:fb)
     $local = local
-    $epoch = @epoch
+    $epoch = @epoch.dup
     $kickoff = Time.now
     libraries if @lib
     s = File.join(@dir, script)
@@ -142,12 +142,13 @@ class Judges::Judge
   private
 
   def libraries
-    raise(StandardError, "Lib dir #{@lib.to_rel} is absent") unless File.exist?(@lib)
-    raise(StandardError, "Lib #{@lib.to_rel} is not a directory") unless File.directory?(@lib)
+    raise(LibraryError, "Lib dir #{@lib.to_rel} is absent") unless File.exist?(@lib)
+    raise(LibraryError, "Lib #{@lib.to_rel} is not a directory") unless File.directory?(@lib)
     Dir.glob('*.rb', base: @lib).sort.each do |f|
-      require_relative(File.absolute_path(File.join(@lib, f)))
-    rescue StandardError, ScriptError => e
-      raise(LibraryError, "Failed to load #{File.join(@lib, f).to_rel}: #{e.message}")
+      path = File.absolute_path(File.join(@lib, f))
+      require_relative(path) if File.file?(path)
+    rescue StandardError, ScriptError, SystemExit => e
+      raise(LibraryError, "Failed to load #{path.to_rel}: #{e.message}")
     end
   end
 end
