@@ -71,13 +71,14 @@ class Judges::Judge
     $global = global
     $global.delete(:fb)
     $local = local
-    $epoch = @epoch
+    $epoch = @epoch.dup
     $kickoff = Time.now
     unless @lib.nil?
       raise(StandardError, "Lib dir #{@lib.to_rel} is absent") unless File.exist?(@lib)
       raise(StandardError, "Lib #{@lib.to_rel} is not a directory") unless File.directory?(@lib)
       Dir.glob('*.rb', base: @lib).sort.each do |f|
-        require_relative(File.absolute_path(File.join(@lib, f)))
+        path = File.absolute_path(File.join(@lib, f))
+        require_relative(path) if File.file?(path)
       end
     end
     s = File.join(@dir, script)
@@ -98,7 +99,7 @@ class Judges::Judge
     rescue Exception => e
       # rubocop:enable Lint/RescueException
       raise(e) if e.is_a?(RuntimeError) && e.message == 'skip'
-      e = Judges::PrettyException.new(e) if e.is_a?(Octokit::ServerError)
+      reraise(e) if e.is_a?(Octokit::ServerError)
       @loog.error(Backtrace.new(e))
       raise(e) if e.is_a?(StandardError)
       raise(e) if e.is_a?(Timeout::ExitException)
@@ -140,5 +141,14 @@ class Judges::Judge
   # @return [Array<String>] Array of absolute paths to all .yml files in the judge directory
   def tests
     Dir.glob('*.yml', base: @dir).sort.map { |f| File.join(@dir, f) }
+  end
+
+  private
+
+  # Log a short server error and keep the complete response as its cause.
+  def reraise(origin)
+    error = Judges::PrettyException.new(origin)
+    @loog.error(Backtrace.new(error))
+    raise(error, cause: origin)
   end
 end
