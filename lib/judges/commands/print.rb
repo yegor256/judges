@@ -63,6 +63,7 @@ class Judges::Print
       raise(ArgumentError, 'The cache sidecar must not overwrite the input factbase')
     end
     FileUtils.mkdir_p(File.dirname(o))
+    check(o, sidecar)
     opts = normalized(opts, fmt)
     stamp = stamp(opts.merge('factbase' => digest), fmt)
     return if skip?(opts, f, o, sidecar, stamp)
@@ -70,6 +71,16 @@ class Judges::Print
   end
 
   private
+
+  def check(output, sidecar)
+    if File.exist?(output)
+      return unless File.identical?(output, sidecar)
+    else
+      return unless File.symlink?(output) || File.symlink?(sidecar)
+      return unless File.realdirpath(output) == File.realdirpath(sidecar)
+    end
+    raise(ArgumentError, 'The cache sidecar must differ from the output')
+  end
 
   def write(output, sidecar, stamp, fmt, opts, fb)
     File.binwrite(output, render(fmt, opts, fb))
@@ -114,9 +125,9 @@ class Judges::Print
 
   def stamp(opts, fmt)
     keys = fmt == 'html' ? OUTPUT_OPTIONS : DATA_OPTIONS
-    Digest::SHA256.hexdigest(
-      keys.map { |key| "#{key}=#{key == 'format' ? fmt : opts[key].inspect}" }.join("\n")
-    )
+    values = keys.map { |key| "#{key}=#{key == 'format' ? fmt : opts[key].inspect}" }
+    values << "factbase-version=#{Factbase::VERSION}" if %w[xml html].include?(fmt)
+    Digest::SHA256.hexdigest(values.join("\n"))
   end
 
   def cached?(output, sidecar, stamp)
