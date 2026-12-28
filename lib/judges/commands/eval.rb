@@ -39,7 +39,7 @@ class Judges::Eval
         end
         directory = Dir.pwd
         begin
-          eval(args[1], TOPLEVEL_BINDING.dup) # rubocop:disable Security/Eval
+          eval(args[1], TOPLEVEL_BINDING.dup, File.join(directory, '(eval)')) # rubocop:disable Security/Eval
         rescue SyntaxError => e
           raise(StandardError, "The expression #{args[1].inspect} is not valid Ruby: #{e.message}", cause: e)
         rescue ScriptError => e

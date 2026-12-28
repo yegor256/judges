@@ -44,11 +44,10 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
     raise(ArgumentError, 'Exactly two arguments required') unless args.size == 2
     dir = args[0]
     raise(StandardError, "The directory is absent: #{dir.to_rel}") unless File.directory?(dir)
-    guard(opts['churn'], args[1]) if opts['churn']
+    guard(opts['churn'], args[1], opts['options-file']) if opts['churn']
     protect(opts['churn'], dir, opts['lib']) if opts['churn']
     impex = Judges::Impex.new(@loog, args[1])
     fb = impex.import(strict: false)
-    fb = Factbase::Logged.new(fb, @loog) if opts['log']
     options = build_options(opts)
     judges = Judges::Judges.new(
       dir, opts['lib'], @loog,
@@ -65,7 +64,9 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
     ensure
       impex.export(fb)
       if opts['churn'] && churn
-        FileUtils.mkdir_p(File.dirname(opts['churn'])).tap { File.write(opts['churn'], churn.to_s) }
+        FileUtils.mkdir_p(File.dirname(opts['churn']))
+        raise(ArgumentError, 'The churn file would overwrite the factbase') if File.identical?(opts['churn'], args[1])
+        File.write(opts['churn'], churn.to_s)
         @loog.info("Churn written to #{opts['churn']}: #{churn}")
       end
     end
@@ -85,9 +86,11 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
     raise(Timeout::Error, 'execution expired')
   end
 
-  def guard(churn, input)
-    return unless File.expand_path(churn) == File.expand_path(input) || File.identical?(churn, input)
-    raise(ArgumentError, 'The churn file must differ from the input factbase')
+  def guard(churn, input, config)
+    { 'input factbase' => input, 'options file' => config }.compact.each do |name, path|
+      next unless File.expand_path(churn) == File.expand_path(path) || File.identical?(churn, path)
+      raise(ArgumentError, "The churn file must differ from the #{name}")
+    end
   end
 
   def protect(churn, dir, lib)
@@ -134,7 +137,8 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
   end
 
   # rubocop:disable-next Metrics/MethodLength
-  def loop_them(judges, fb, churn, opts, options)
+  def loop_them(judges, storage, churn, opts, options)
+    fb = opts['log'] ? Factbase::Logged.new(storage, @loog) : storage
     c = 0
     ch = Factbase::Churn.new
     errors = []
@@ -171,18 +175,24 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
       throw(:"👍 Update completed in #{c} cycle(s), did #{ch}")
     end
     statistics&.report(@loog)
-    summarize(fb, ch, errors, c, opts['summary']) if %w[add append].include?(opts['summary'])
+    summarize(fb, ch, errors, c, opts['summary'], storage) if %w[add append].include?(opts['summary'])
   end
 
   # Update the summary.
+  #
+  # The logged query cannot forward the id keyword. Using an absent
+  # property on the underlying storage makes Factbase check the predicate
+  # on each row instead of deleting unrelated facts with the same _id.
+  #
   # @param [Factbase] fb The factbase
   # @param [Factbase::Churn] churn The churn
   # @param [Array<String>] errors List of errors
   # @param [Integer] cycles How many cycles
-  def summarize(fb, churn, errors, cycles, mode)
+  # @param [Factbase] storage The factbase without the logging decorator
+  def summarize(fb, churn, errors, cycles, mode, storage)
     before = fb.query('(eq what "judges-summary")').each.to_a
     if mode == 'add'
-      fb.query('(eq what "judges-summary")').delete!
+      storage.query('(eq what "judges-summary")').delete!(id: '')
       @loog.info('Summary fact deleted') unless before.empty?
     end
     if before.empty? || mode == 'add'
