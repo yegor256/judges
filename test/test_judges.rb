@@ -215,10 +215,10 @@ class TestJudges < Minitest::Test
         save_it(File.join(File.join(d, n), "#{n}.rb"), 'puts 1')
       end
       refute_equal(
-        %w[zzz_delta zzz_gamma], Judges::Judges.new(d, nil, Loog::NULL).each.to_a.map(&:name)[-2..].sort,
+        %w[zzz_delta zzz_gamma], Judges::Judges.new(d, nil, Loog::NULL, seed: 7).each.to_a.map(&:name)[-2..].sort,
         'the zzz judges are last even without demotion'
       )
-      demoted = Judges::Judges.new(d, nil, Loog::NULL, demote: ['zzz*']).each.to_a.map(&:name)[-2..]
+      demoted = Judges::Judges.new(d, nil, Loog::NULL, demote: ['zzz*'], seed: 7).each.to_a.map(&:name)[-2..]
       assert_includes(demoted, 'zzz_gamma')
       assert_includes(demoted, 'zzz_delta')
     end
