@@ -15,6 +15,21 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class TestPull < Minitest::Test
+  def test_wait_only_sleeps_for_the_time_left
+    pull = Judges::Pull.new(Loog::NULL)
+    baza = Object.new
+    baza.define_singleton_method(:finished?) { |_id| false }
+    pauses = []
+    clock = [0, 0.75, 1, 2]
+    Process.stub(:clock_gettime, ->(_clock) { clock.shift || 2 }) do
+      pull.stub(:sleep, ->(seconds) { pauses << seconds }) do
+        error = assert_raises(StandardError) { pull.__send__(:wait, 'foo', baza, 42, 1) }
+        assert_includes(error.message, 'Time is over')
+      end
+    end
+    assert_equal([0.25], pauses)
+  end
+
   def test_wait_uses_monotonic_time
     checks = 0
     baza = Object.new
