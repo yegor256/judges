@@ -17,6 +17,28 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class TestUpdate < Minitest::Test
+  def test_keeps_events_sharing_the_summary_id
+    [false, true].each do |log|
+      Dir.mktmpdir do |dir|
+        save_it(File.join(dir, 'foo/foo.rb'), 'nil')
+        file = File.join(dir, 'base.fb')
+        fb = Factbase.new
+        event = fb.insert
+        event._id = 7
+        event.what = 'event'
+        summary = fb.insert
+        summary._id = 7
+        summary.what = 'event' if log
+        summary.what = 'judges-summary'
+        File.binwrite(file, fb.export)
+        Judges::Update.new(Loog::NULL).run({ 'log' => log, 'summary' => 'add', 'max-cycles' => 1 }, [dir, file])
+        after = Factbase.new
+        after.import(File.binread(file))
+        assert_equal([['event'], ['judges-summary']], after.each.map { |fact| fact['what'] })
+      end
+    end
+  end
+
   def test_rejects_churn_that_references_the_input
     links = %i[symlink hardlink]
     %i[same relative symlink hardlink missing].each do |mode|
@@ -40,6 +62,23 @@ class TestUpdate < Minitest::Test
         else
           assert_equal(original, File.binread(file))
         end
+      end
+    end
+  end
+
+  def test_rejects_churn_at_options_file
+    Dir.mktmpdir do |dir|
+      config = File.join(dir, 'options.txt')
+      save_it(config, "team=blue\n")
+      save_it(File.join(dir, 'foo/foo.rb'), '$fb.insert.tag = $options.team')
+      file = File.join(dir, 'base.fb')
+      linked = File.join(dir, 'churn.txt')
+      File.link(config, linked)
+      [config, linked].each do |churn|
+        opts = { 'options-file' => config, 'churn' => churn, 'max-cycles' => 1 }
+        assert_raises(ArgumentError) { Judges::Update.new(Loog::NULL).run(opts, [dir, file]) }
+        assert_equal("team=blue\n", File.read(config))
+        refute_path_exists(file)
       end
     end
   end
@@ -95,12 +134,12 @@ class TestUpdate < Minitest::Test
     Dir.mktmpdir do |d|
       save_it(
         File.join(d, 'foo/foo.rb'),
-        '$fb.insert.foo = 1; Thread.handle_interrupt(Exception => :never) { sleep 0.1 }'
+        '$fb.insert.foo = 1; Thread.handle_interrupt(Exception => :never) { sleep 2.25 }'
       )
       file = File.join(d, 'base.fb')
       churn = File.join(d, 'churn.txt')
       Judges::Update.new(Loog::NULL).run(
-        { 'lifetime' => 0.05, 'timeout' => 0.01, 'quiet' => true, 'churn' => churn }, [d, file]
+        { 'lifetime' => 2, 'timeout' => 1, 'quiet' => true, 'churn' => churn }, [d, file]
       )
       fb = Factbase.new
       fb.import(File.binread(file))
@@ -635,13 +674,15 @@ class TestUpdate < Minitest::Test
           timeouts << sec
           block.call
         end
+      now = Time.now
+      update = Time.stub(:now, now - 1.5) { Judges::Update.new(Loog::NULL) }
       Timeout.stub(:timeout, fake) do
-        update = Judges::Update.new(Loog::NULL)
-        update.instance_variable_set(:@start, Time.now - 1.5)
-        update.run({ 'lifetime' => 4.0, 'max-cycles' => 0, 'quiet' => true }, [d, file])
+        Time.stub(:now, now) do
+          update.run({ 'lifetime' => 4.0, 'max-cycles' => 0, 'quiet' => true }, [d, file])
+        end
       end
       assert_equal(1, timeouts.size)
-      assert_in_delta(2.5, timeouts.first, 0.2)
+      assert_in_delta(2.5, timeouts.first, 0.0001)
       assert_operator(timeouts.first, :<, 4.0)
     end
   end

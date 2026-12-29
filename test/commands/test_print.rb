@@ -10,6 +10,7 @@ require 'loog'
 require 'net/http'
 require 'nokogiri'
 require 'online'
+require 'open3'
 require 'os'
 require 'qbash'
 require 'securerandom'
@@ -190,6 +191,35 @@ class TestPrint < Minitest::Test
     end
   end
 
+  def test_html_declares_english_language
+    Dir.mktmpdir do |d|
+      factbase = File.join(d, 'base.fb')
+      fb = Factbase.new
+      fb.insert.what = 'test'
+      File.binwrite(factbase, fb.export)
+      html = File.join(d, 'base.html')
+      Judges::Print.new(Loog::NULL).run({ 'format' => 'html', 'offline' => true }, [factbase, html])
+      doc = Nokogiri::HTML(File.read(html))
+      assert_equal('en', doc.at_css('html')['lang'])
+      assert_equal(1, doc.xpath('//*[@lang]').size)
+    end
+  end
+
+  def test_xml_report_declares_english_language
+    Dir.mktmpdir do |d|
+      factbase = File.join(d, 'base.fb')
+      fb = Factbase.new
+      fb.insert.what = 'test'
+      File.binwrite(factbase, fb.export)
+      html = File.join(d, 'base.html')
+      Judges::Print.new(Loog::NULL).run(
+        { 'format' => 'html', 'offline' => true, 'title' => 'English only' }, [factbase, html]
+      )
+      refute_includes(File.read(html), 'xml:lang')
+      assert_match(/<html lang="en">/, File.read(html))
+    end
+  end
+
   def test_empty_columns_render_default_ones
     WebMock.disable_net_connect!
     stub_request(:get, 'https://yegor256.github.io/judges/assets/index.css').to_return(body: 'nothing')
@@ -231,6 +261,44 @@ class TestPrint < Minitest::Test
     cols = colgroup.css('col')
     assert_equal(4, cols.size, 'Should have 4 col elements (3 for columns + 1 for extra)')
     assert_equal('w50', cols.last['class'], 'Last col should have class="w50"')
+    headers = table.css('thead th')
+    assert_equal(['what', 'when', 'ticket', 'Other properties'], headers.map(&:text))
+    assert_equal('col', headers.last['scope'])
+  end
+
+  def test_footer_reports_facts_not_bytes
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://yegor256.github.io/judges/assets/index.css').to_return(body: 'nothing')
+    stub_request(:get, 'https://yegor256.github.io/judges/assets/index.js').to_return(body: 'nothing')
+    fb = Factbase.new
+    fb.insert.note = 'kept'
+    Dir.mktmpdir do |d|
+      factbase = File.join(d, 'base.fb')
+      html = File.join(d, 'base.html')
+      File.binwrite(factbase, fb.export)
+      Judges::Print.new(Loog::NULL).run({ 'format' => 'html', 'columns' => 'note' }, [factbase, html])
+      footer = Nokogiri::HTML(File.read(html)).at_css('footer').text
+      refute_includes(footer, 'bytes')
+      assert_match(/Factbase: 1 fact, version/, footer)
+    end
+  end
+
+  def test_footer_counts_every_fact
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://yegor256.github.io/judges/assets/index.css').to_return(body: 'nothing')
+    stub_request(:get, 'https://yegor256.github.io/judges/assets/index.js').to_return(body: 'nothing')
+    fb = Factbase.new
+    fb.insert.note = 'one' * 500
+    fb.insert.note = 'two' * 500
+    Dir.mktmpdir do |d|
+      factbase = File.join(d, 'base.fb')
+      html = File.join(d, 'base.html')
+      File.binwrite(factbase, fb.export)
+      Judges::Print.new(Loog::NULL).run({ 'format' => 'html', 'columns' => 'note' }, [factbase, html])
+      footer = Nokogiri::HTML(File.read(html)).at_css('footer').text
+      assert_match(/Factbase: 2 facts, version/, footer)
+      refute_includes(footer, (File.size(factbase) - 1).to_s)
+    end
   end
 
   def test_refuses_an_unknown_format
@@ -293,6 +361,32 @@ class TestPrint < Minitest::Test
       assert_path_exists(y)
       Judges::Print.new(Loog::NULL).run({ 'format' => 'yaml', 'auto' => true }, [f])
       assert_equal(File.mtime(y), File.mtime(y))
+    end
+  end
+
+  def test_reprints_for_factbase_version
+    Dir.mktmpdir do |dir|
+      input = File.join(dir, 'base.fb')
+      File.binwrite(input, Factbase.new.export)
+      _, err, status = Open3.capture3(RbConfig.ruby, '-I', File.expand_path('../../lib', __dir__), '-e', <<~RUBY, input)
+        class Factbase
+          VERSION = '0.0.1'
+        end
+        require 'loog'
+        require 'judges/commands/print'
+        %w[xml html].each do |format|
+          opts = { 'format' => format, 'offline' => true }
+          Judges::Print.new(Loog::NULL).run(opts, [ARGV.first, ARGV.first + '.' + format])
+        end
+      RUBY
+      assert_predicate(status, :success?, err)
+      %w[xml html].each do |format|
+        path = "#{input}.#{format}"
+        assert_includes(File.read(path), '0.0.1')
+        Judges::Print.new(Loog::NULL).run({ 'format' => format, 'offline' => true }, [input, path])
+        assert_includes(File.read(path), Factbase::VERSION)
+        refute_includes(File.read(path), '0.0.1')
+      end
     end
   end
 
