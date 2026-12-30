@@ -269,7 +269,7 @@ class Judges::Test
   rescue Exception => e
     # rubocop:enable Lint/RescueException
     raise if e.is_a?(Judges::Judge::LibraryError)
-    e
+    e unless e.is_a?(RuntimeError) && e.message == 'skip'
   end
 
   def assert(judge, tname, fb, yaml)
