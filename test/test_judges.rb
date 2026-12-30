@@ -163,15 +163,16 @@ class TestJudges < Minitest::Test
     end
   end
 
-  def test_default_seed
+  def test_default_seed_gives_a_new_order_every_run
     Dir.mktmpdir do |d|
       names = %w[alpha beta gamma delta epsilon zeta eta theta].sort
       names.each do |n|
         save_it(File.join(File.join(d, n), "#{n}.rb"), 'puts 1')
       end
-      assert_equal(
-        Judges::Judges.new(d, nil, Loog::NULL, seed: 0).each.to_a.map(&:name),
-        Judges::Judges.new(d, nil, Loog::NULL).each.to_a.map(&:name), 'Default seed should be 0'
+      refute_equal(
+        1,
+        Array.new(20) { Judges::Judges.new(d, nil, Loog::NULL).each.to_a.map(&:name) }.uniq.size,
+        'Without a seed the order must not be the same every time'
       )
     end
   end
@@ -214,10 +215,10 @@ class TestJudges < Minitest::Test
         save_it(File.join(File.join(d, n), "#{n}.rb"), 'puts 1')
       end
       refute_equal(
-        %w[zzz_delta zzz_gamma], Judges::Judges.new(d, nil, Loog::NULL).each.to_a.map(&:name)[-2..].sort,
+        %w[zzz_delta zzz_gamma], Judges::Judges.new(d, nil, Loog::NULL, seed: 7).each.to_a.map(&:name)[-2..].sort,
         'the zzz judges are last even without demotion'
       )
-      demoted = Judges::Judges.new(d, nil, Loog::NULL, demote: ['zzz*']).each.to_a.map(&:name)[-2..]
+      demoted = Judges::Judges.new(d, nil, Loog::NULL, demote: ['zzz*'], seed: 7).each.to_a.map(&:name)[-2..]
       assert_includes(demoted, 'zzz_gamma')
       assert_includes(demoted, 'zzz_delta')
     end
@@ -321,5 +322,52 @@ class TestJudges < Minitest::Test
       assert_raises(ArgumentError) { Judges::Judges.new(nil, nil, Loog::NULL) }.message,
       'The directory is nil'
     )
+  end
+
+  def test_refuses_traversal_outside_directory
+    Dir.mktmpdir do |d|
+      inner = File.join(d, 'judges')
+      save_it(File.join(inner, 'inside/inside.rb'), 'puts 1')
+      save_it(File.join(d, 'outside/outside.rb'), 'puts 2')
+      assert_includes(
+        assert_raises(ArgumentError) do
+          Judges::Judges.new(inner, nil, Loog::NULL).get('../outside')
+        end.message,
+        'direct subdirectory'
+      )
+    end
+  end
+
+  def test_refuses_nested_subdirectory_in_get
+    Dir.mktmpdir do |d|
+      save_it(File.join(d, 'a/nested/nested.rb'), 'puts 1')
+      assert_includes(
+        assert_raises(ArgumentError) do
+          Judges::Judges.new(d, nil, Loog::NULL).get('a/nested')
+        end.message,
+        'direct subdirectory'
+      )
+    end
+  end
+
+  def test_refuses_dot_and_parent_in_get
+    Dir.mktmpdir do |d|
+      save_it(File.join(d, 'a/a.rb'), 'puts 1')
+      js = Judges::Judges.new(d, nil, Loog::NULL)
+      ['.', '..', ''].each do |name|
+        assert_raises(ArgumentError) { js.get(name) }
+      end
+    end
+  end
+
+  def test_rejects_escaped_subpath_in_get
+    Dir.mktmpdir do |d|
+      inner = File.join(d, 'judges')
+      save_it(File.join(inner, 'alpha/alpha.rb'), 'puts 1')
+      save_it(File.join(d, 'escape/escape.rb'), 'puts 2')
+      js = Judges::Judges.new(inner, nil, Loog::NULL)
+      assert_equal('alpha', js.get('alpha/').name)
+      assert_raises(ArgumentError) { js.get('alpha/../../escape') }
+    end
   end
 end

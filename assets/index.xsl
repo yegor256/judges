@@ -38,7 +38,7 @@
   </xsl:template>
   <xsl:template match="/">
     <xsl:text disable-output-escaping="yes">&lt;!DOCTYPE html&gt;</xsl:text>
-    <html>
+    <html lang="en">
       <head>
         <meta charset="UTF-8"/>
         <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
@@ -126,9 +126,7 @@
               <xsl:if test="count(fb/f) != 1">
                 <xsl:text>s</xsl:text>
               </xsl:if>
-              <xsl:text>, </xsl:text>
-              <xsl:value-of select="fb/@size"/>
-              <xsl:text> bytes, version </xsl:text>
+              <xsl:text>, version </xsl:text>
               <xsl:value-of select="fb/@version"/>
               <xsl:text>.</xsl:text>
               <br/>
@@ -194,16 +192,26 @@
     <xsl:param name="cols"/>
     <xsl:choose>
       <xsl:when test="string-length($cols) &gt; 0">
+        <xsl:variable name="column" select="substring-before(concat($cols, ','), ',')"/>
+        <xsl:variable name="values" select="f/*[name() = $column]"/>
         <th class="sorter">
-          <xsl:value-of select="substring-before(concat($cols, ','), ',')"/>
+          <xsl:choose>
+            <xsl:when test="$values and not($values[not(@t = 'I') or v])">
+              <xsl:attribute name="data-value-type">integer</xsl:attribute>
+            </xsl:when>
+            <xsl:when test="$values[@t = 'I'] and not($values[not(@t = 'I' or @t = 'F') or v])">
+              <xsl:attribute name="data-value-type">numeric</xsl:attribute>
+            </xsl:when>
+          </xsl:choose>
+          <xsl:value-of select="$column"/>
         </th>
         <xsl:call-template name="th">
           <xsl:with-param name="cols" select="substring-after($cols, ',')"/>
         </xsl:call-template>
       </xsl:when>
       <xsl:otherwise>
-        <th>
-          <xsl:text> </xsl:text>
+        <th scope="col">
+          <xsl:text>Other properties</xsl:text>
         </th>
       </xsl:otherwise>
     </xsl:choose>

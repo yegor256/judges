@@ -26,6 +26,7 @@ require_relative '../../judges/impex'
 class Judges::Print
   FORMATS = %w[yaml json xml html].freeze
   OUTPUT_OPTIONS = %w[format query title columns hidden highlighted offline factbase].freeze
+  DATA_OPTIONS = %w[format query hidden factbase].freeze
 
   # Initialize.
   # @param [Loog] loog Logging facility
@@ -50,23 +51,35 @@ class Judges::Print
       o = "#{o}.#{fmt}"
     end
     raise(ArgumentError, "The output path is a directory: #{o.to_rel}") if File.directory?(o)
+    sidecar = "#{o}.judges-options"
+    raise(ArgumentError, "The cache sidecar path is a directory: #{sidecar.to_rel}") if File.directory?(sidecar)
     digest = nil
     fb = Judges::Impex.new(@loog, f).import { |bytes| digest = Digest::SHA256.hexdigest(bytes) }
     fb.query("(not #{opts['query']})").delete! unless opts['query'].nil?
     if File.exist?(o) && File.identical?(f, o)
       raise(ArgumentError, 'The output must not overwrite the input factbase')
     end
-    sidecar = "#{o}.judges-options"
     if File.exist?(sidecar) && File.identical?(f, sidecar)
       raise(ArgumentError, 'The cache sidecar must not overwrite the input factbase')
     end
     FileUtils.mkdir_p(File.dirname(o))
+    check(o, sidecar)
     stamp = stamp(opts.merge('factbase' => digest), fmt)
     return if skip?(opts, f, o, sidecar, stamp)
     elapsed(@loog, level: Logger::INFO) { write(o, sidecar, stamp, fmt, opts, fb) }
   end
 
   private
+
+  def check(output, sidecar)
+    if File.exist?(output)
+      return unless File.identical?(output, sidecar)
+    else
+      return unless File.symlink?(output) || File.symlink?(sidecar)
+      return unless File.realdirpath(output) == File.realdirpath(sidecar)
+    end
+    raise(ArgumentError, 'The cache sidecar must differ from the output')
+  end
 
   def write(output, sidecar, stamp, fmt, opts, fb)
     File.binwrite(output, render(fmt, opts, fb))
@@ -101,9 +114,10 @@ class Judges::Print
   end
 
   def stamp(opts, fmt)
-    Digest::SHA256.hexdigest(
-      OUTPUT_OPTIONS.map { |key| "#{key}=#{key == 'format' ? fmt : opts[key].inspect}" }.join("\n")
-    )
+    keys = fmt == 'html' ? OUTPUT_OPTIONS : DATA_OPTIONS
+    values = keys.map { |key| "#{key}=#{key == 'format' ? fmt : opts[key].inspect}" }
+    values << "factbase-version=#{Factbase::VERSION}" if %w[xml html].include?(fmt)
+    Digest::SHA256.hexdigest(values.join("\n"))
   end
 
   def cached?(output, sidecar, stamp)
