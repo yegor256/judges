@@ -25,7 +25,8 @@ class TestDownload < Minitest::Test
     stub_request(:get, 'https://example.org/durables/42').to_return(status: 200, body: content, headers: {})
     stub_request(:post, %r{https://example.org/durables/42/unlock}).to_return(status: 302)
     Dir.mktmpdir do |d|
-      file = File.join(d, 'downloaded.txt')
+      file = File.join(d, 'out', 'reports', 'downloaded.txt')
+      refute_path_exists(File.dirname(file))
       Judges::Download.new(Loog::NULL).run(
         {
           'token' => '000',
@@ -64,6 +65,33 @@ class TestDownload < Minitest::Test
         ['judge1', file]
       )
       assert_equal(content, File.read(file))
+    end
+  end
+
+  def test_keeps_a_linked_backup
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'data.fb')
+      backup = File.join(dir, 'backup.fb')
+      File.write(file, 'previous')
+      File.link(file, backup)
+      client = Object.new
+      client.define_singleton_method(:durable_find) { |*| 7 }
+      client.define_singleton_method(:durable_lock) { |*| true }
+      client.define_singleton_method(:durable_unlock) { |*| true }
+      client.define_singleton_method(:durable_load) { |_, path| File.write(path, 'new') }
+      rename = File.method(:rename)
+      mount = "#{File.expand_path(dir)}/"
+      move =
+        lambda do |from, to|
+          raise(Errno::EXDEV) unless File.expand_path(from).start_with?(mount)
+          rename.call(from, to)
+        end
+      File.stub(:rename, move) do
+        BazaRb.stub(:new, client) { Judges::Download.new(Loog::NULL).run({}, ['job', file]) }
+      end
+      assert_equal('new', File.read(file))
+      assert_equal('previous', File.read(backup))
+      assert_equal(%w[backup.fb data.fb], Dir.children(dir).sort)
     end
   end
 
@@ -160,16 +188,15 @@ class TestDownload < Minitest::Test
     stub_request(:get, 'http://example.org/durable-find?file=missing.txt&pname=notfound').to_return(status: 404)
     Dir.mktmpdir do |d|
       file = File.join(d, 'missing.txt')
-      Judges::Download.new(Loog::NULL).run(
-        {
-          'token' => '000',
-          'host' => 'example.org',
-          'port' => 80,
-          'ssl' => false
-        },
-        ['notfound', file]
-      )
+      download = Judges::Download.new(Loog::NULL)
+      opts = { 'token' => '000', 'host' => 'example.org', 'port' => 80, 'ssl' => false }
+      download.run(opts, ['notfound', file])
       refute_path_exists(file)
+      original = 'local copy'
+      File.binwrite(file, original)
+      download.run(opts, ['notfound', file])
+      assert_path_exists(file)
+      assert_equal(original, File.binread(file))
     end
   end
 
@@ -181,5 +208,63 @@ class TestDownload < Minitest::Test
         Judges::Download.new(Loog::NULL).run({ 'offline' => true }, ['myjudge', 'file.txt'])
       end.message
     )
+  end
+
+  def test_original_error_on_unlock_failure
+    WebMock.disable_net_connect!
+    stub_request(:get, %r{http://example.org/durable-find}).to_return(status: 200, body: '99')
+    stub_request(:get, 'http://example.org/csrf').to_return(body: 'test-csrf-token')
+    stub_request(:post, %r{http://example.org/durables/99/lock}).to_return(status: 302)
+    stub_request(:get, %r{http://example.org/durables/99}).to_return(status: 404)
+    stub_request(:post, %r{http://example.org/durables/99/unlock}).to_return(status: 503)
+    loog = Loog::Buffer.new
+    Dir.mktmpdir do |d|
+      file = File.join(d, 'test.txt')
+      e =
+        assert_raises(StandardError) do
+          Judges::Download.new(loog).run(
+            {
+              'token' => '000',
+              'host' => 'example.org',
+              'port' => 80,
+              'ssl' => false,
+              'owner' => 'none',
+              'retries' => 1
+            },
+            ['somejudge', file]
+          )
+        end
+      assert_includes(e.message, '404')
+      refute_includes(e.message, '503')
+      assert_includes(loog.to_s, 'Failed to unlock')
+    end
+  end
+
+  def test_unlock_error_on_clean_success
+    WebMock.disable_net_connect!
+    stub_request(:get, %r{http://example.org/durable-find}).to_return(status: 200, body: '99')
+    stub_request(:get, 'http://example.org/csrf').to_return(body: 'test-csrf-token')
+    stub_request(:post, %r{http://example.org/durables/99/lock}).to_return(status: 302)
+    stub_request(:get, %r{http://example.org/durables/99}).to_return(status: 200, body: 'content', headers: {})
+    stub_request(:post, %r{http://example.org/durables/99/unlock}).to_return(status: 503)
+    Dir.mktmpdir do |d|
+      file = File.join(d, 'test.txt')
+      assert_includes(
+        assert_raises(StandardError) do
+          Judges::Download.new(Loog::NULL).run(
+            {
+              'token' => '000',
+              'host' => 'example.org',
+              'port' => 80,
+              'ssl' => false,
+              'owner' => 'none',
+              'retries' => 1
+            },
+            ['somejudge', file]
+          )
+        end.message,
+        '503'
+      )
+    end
   end
 end

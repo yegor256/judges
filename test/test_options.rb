@@ -125,6 +125,22 @@ class TestOptions < Minitest::Test
     assert_equal(3, opts.c)
   end
 
+  def test_keeps_options_after_editing_hash
+    options = Judges::Options.new(%w[mode=dry limit=7])
+    snapshot = options.to_h
+    snapshot[:MODE].replace('live')
+    snapshot.delete(:LIMIT)
+    snapshot[:EXTRA] = 'added'
+    assert_equal({ MODE: 'dry', LIMIT: 7 }, options.to_h)
+    assert_equal(7, options.limit)
+  end
+
+  def test_keeps_options_after_editing_a_string_value
+    options = Judges::Options.new(%w[mode=dry])
+    options.mode.replace('live')
+    assert_equal('dry', options.mode)
+  end
+
   def test_merge_by_symbols
     opts = Judges::Options.new(a: 42) + Judges::Options.new(b: 7)
     assert_equal(42, opts.a, opts)
@@ -205,11 +221,85 @@ class TestOptions < Minitest::Test
     assert_equal('third', opts.NAME)
   end
 
+  def test_snapshots_mutable_option_strings
+    pair = +'timeout=5'
+    name = +'first'
+    array = Judges::Options.new([pair])
+    hash = Judges::Options.new({ name:, enabled: false })
+    pair.replace('max=10')
+    name.replace('second')
+    assert_equal(5, array.timeout)
+    assert_nil(array.max)
+    assert_equal('first', hash.name)
+    refute(hash.enabled)
+  end
+
   def test_keeps_pairs_given_at_construction
     pairs = ['timeout=1']
     opts = Judges::Options.new(pairs)
     pairs << 'max=2'
     assert_equal(1, opts.timeout)
     assert_nil(opts.max)
+  end
+
+  def test_hash_option_reaches_value
+    assert_equal('4f2a9c1', Judges::Options.new(['hash=4f2a9c1']).hash)
+  end
+
+  def test_method_option_reaches_value
+    assert_equal('POST', Judges::Options.new(['method=POST']).method)
+  end
+
+  def test_display_option_reaches_value
+    assert_equal('wide', Judges::Options.new(['display=wide']).display)
+  end
+
+  def test_class_option_reaches_value
+    opts = Judges::Options.new(['class=xl', 'token=abc'])
+    assert_equal('xl', opts.class)
+    assert_equal('abc', opts.token)
+  end
+
+  def test_common_object_method_options
+    opts = Judges::Options.new(%w[clone=shallow dup=deep freeze=true tap=beer then=done])
+    assert_equal('shallow', opts.clone)
+    assert_equal('deep', opts.dup)
+    assert_equal('true', opts.freeze)
+    assert_equal('beer', opts.tap)
+    assert_equal('done', opts.then)
+  end
+
+  def test_bracket_access
+    opts = Judges::Options.new(['hash=4f2a9c1', 'method=GET'])
+    assert_equal('4f2a9c1', opts[:hash])
+    assert_equal('4f2a9c1', opts['hash'])
+    assert_equal('GET', opts[:method])
+    assert_nil(opts[:missing])
+  end
+
+  def test_object_methods_fallback_when_absent
+    opts = Judges::Options.new(nil)
+    assert_kind_of(Integer, opts.hash)
+    assert_same(Judges::Options, opts.class)
+    assert_same(opts, opts.freeze)
+  end
+
+  def test_all_conflicting_object_method_options
+    opts = Judges::Options.new(%w[hash=4f2a9c1 method=POST display=wide class=xl format=json])
+    assert_equal('4f2a9c1', opts.hash)
+    assert_equal('POST', opts.method)
+    assert_equal('wide', opts.display)
+    assert_equal('xl', opts.class)
+    assert_equal('json', opts.format)
+  end
+
+  def test_bracket_access_for_unwrapped_object_methods
+    opts = Judges::Options.new(%w[object_id=abc inspect=xyz])
+    assert_kind_of(Integer, opts.object_id)
+    assert_equal('abc', opts['object_id'])
+    assert_equal('abc', opts[:object_id])
+    assert_match(/Judges::Options/, opts.inspect)
+    assert_equal('xyz', opts['inspect'])
+    assert_equal('xyz', opts[:inspect])
   end
 end

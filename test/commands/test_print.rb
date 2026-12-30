@@ -7,8 +7,10 @@ require 'factbase'
 require 'fileutils'
 require 'json'
 require 'loog'
+require 'net/http'
 require 'nokogiri'
 require 'online'
+require 'open3'
 require 'os'
 require 'qbash'
 require 'securerandom'
@@ -51,6 +53,25 @@ class TestPrint < Minitest::Test
       y = File.join(d, 'base.yaml')
       assert_path_exists(y)
       assert_equal(1, YAML.load_file(y).size)
+    end
+  end
+
+  def test_refuses_cache_sidecar_linked_to_output
+    skip('Creating symbolic links requires extra privileges on Windows') if OS.windows?
+    Dir.mktmpdir do |dir|
+      source = File.join(dir, 'source.fb')
+      File.binwrite(source, Factbase.new.export)
+      command = Judges::Print.new(Loog::NULL)
+      output = File.join(dir, 'report.json')
+      sidecar = "#{output}.judges-options"
+      File.symlink(output, sidecar)
+      assert_raises(ArgumentError) { command.run({ 'format' => 'json' }, [source, output]) }
+      refute_path_exists(output)
+      File.unlink(sidecar)
+      File.write(output, 'untouched')
+      File.link(output, sidecar)
+      assert_raises(ArgumentError) { command.run({ 'format' => 'json', 'force' => true }, [source, output]) }
+      assert_equal('untouched', File.read(output))
     end
   end
 
@@ -114,32 +135,31 @@ class TestPrint < Minitest::Test
     end
   end
 
-  def test_print_to_html
-    WebMock.disable_net_connect!
-    stub_request(:get, 'https://yegor256.github.io/judges/assets/index.css').to_return(body: 'nothing')
-    stub_request(:get, 'https://yegor256.github.io/judges/assets/index.js').to_return(body: 'nothing')
+  def test_marks_integer_columns
     fb = Factbase.new
-    fb.insert
-    10.times do
-      f = fb.insert
-      f._id = 44
-      f.what = SecureRandom.hex(10)
-      f.when = Time.now
-      f.details = 'hey, друг'
-      f.ticket = 42
-      f.ticket = 55
-      f.stale = 'branch'
-      f.tombstone = Time.new(2020, 4, 1, 0, 0, 0, '+03:00')
-      f.pi = 3.1416
-      f.long_property = 'test_' * 100
+    big = (2**60) + 1
+    fb.insert.then do |f|
+      f.stamp = big
+      f.mixed = 1
+      f.tags = 2
+      f.tags = 3
     end
-    html = File.join(__dir__, '../../temp/base.html')
-    FileUtils.rm_f(html)
-    Dir.mktmpdir do |d|
-      f = File.join(d, 'base.fb')
-      File.binwrite(f, fb.export)
-      Judges::Print.new(Loog::NULL).run({ 'format' => 'html', 'columns' => 'what,when,ticket' }, [f, html])
+    fb.insert.mixed = 'pending'
+    Dir.mktmpdir do |dir|
+      src = File.join(dir, 'numbers.fb')
+      out = File.join(dir, 'numbers.html')
+      File.binwrite(src, fb.export)
+      Judges::Print.new(Loog::NULL).run(
+        { 'format' => 'html', 'columns' => 'stamp,mixed,tags', 'offline' => true }, [src, out]
+      )
+      html = Nokogiri::HTML(File.read(out))
+      assert_equal(['stamp'], html.css('th[data-value-type="integer"]').map(&:text))
+      assert_equal(big.to_s, html.at_css('td:first-child span.I').text)
     end
+  end
+
+  def test_print_to_html
+    html = report
     doc = File.read(html)
     xml =
       begin
@@ -154,13 +174,49 @@ class TestPrint < Minitest::Test
     refute_empty(xml.xpath('/html'), xml)
     skip('No tidy') unless qbash('tidy -v', accept: nil, both: true, raw: OS.windows?)[1].zero?
     qbash("tidy -e #{html}", accept: [0, 1], raw: OS.windows?)
+  end
+
+  def test_online_html_validation
+    html = report
     WebMock.enable_net_connect!
     skip('We are offline') unless online?
     begin
       v = W3CValidators::NuValidator.new.validate_file(html)
-      assert_empty(v.errors, "#{doc}\n\n#{v.errors.join('; ')}")
+      assert_empty(v.errors, "#{File.read(html)}\n\n#{v.errors.join('; ')}")
+    rescue Net::HTTPRetriableError => e
+      raise unless e.response.is_a?(Net::HTTPTemporaryRedirect)
+      skip('The W3C validator still redirects after a retry')
     rescue W3CValidators::ValidatorUnavailable, OpenSSL::SSL::SSLError
       skip('Cloud validator is too busy')
+    end
+  end
+
+  def test_html_declares_english_language
+    Dir.mktmpdir do |d|
+      factbase = File.join(d, 'base.fb')
+      fb = Factbase.new
+      fb.insert.what = 'test'
+      File.binwrite(factbase, fb.export)
+      html = File.join(d, 'base.html')
+      Judges::Print.new(Loog::NULL).run({ 'format' => 'html', 'offline' => true }, [factbase, html])
+      doc = Nokogiri::HTML(File.read(html))
+      assert_equal('en', doc.at_css('html')['lang'])
+      assert_equal(1, doc.xpath('//*[@lang]').size)
+    end
+  end
+
+  def test_xml_report_declares_english_language
+    Dir.mktmpdir do |d|
+      factbase = File.join(d, 'base.fb')
+      fb = Factbase.new
+      fb.insert.what = 'test'
+      File.binwrite(factbase, fb.export)
+      html = File.join(d, 'base.html')
+      Judges::Print.new(Loog::NULL).run(
+        { 'format' => 'html', 'offline' => true, 'title' => 'English only' }, [factbase, html]
+      )
+      refute_includes(File.read(html), 'xml:lang')
+      assert_match(/<html lang="en">/, File.read(html))
     end
   end
 
@@ -205,6 +261,44 @@ class TestPrint < Minitest::Test
     cols = colgroup.css('col')
     assert_equal(4, cols.size, 'Should have 4 col elements (3 for columns + 1 for extra)')
     assert_equal('w50', cols.last['class'], 'Last col should have class="w50"')
+    headers = table.css('thead th')
+    assert_equal(['what', 'when', 'ticket', 'Other properties'], headers.map(&:text))
+    assert_equal('col', headers.last['scope'])
+  end
+
+  def test_footer_reports_facts_not_bytes
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://yegor256.github.io/judges/assets/index.css').to_return(body: 'nothing')
+    stub_request(:get, 'https://yegor256.github.io/judges/assets/index.js').to_return(body: 'nothing')
+    fb = Factbase.new
+    fb.insert.note = 'kept'
+    Dir.mktmpdir do |d|
+      factbase = File.join(d, 'base.fb')
+      html = File.join(d, 'base.html')
+      File.binwrite(factbase, fb.export)
+      Judges::Print.new(Loog::NULL).run({ 'format' => 'html', 'columns' => 'note' }, [factbase, html])
+      footer = Nokogiri::HTML(File.read(html)).at_css('footer').text
+      refute_includes(footer, 'bytes')
+      assert_match(/Factbase: 1 fact, version/, footer)
+    end
+  end
+
+  def test_footer_counts_every_fact
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://yegor256.github.io/judges/assets/index.css').to_return(body: 'nothing')
+    stub_request(:get, 'https://yegor256.github.io/judges/assets/index.js').to_return(body: 'nothing')
+    fb = Factbase.new
+    fb.insert.note = 'one' * 500
+    fb.insert.note = 'two' * 500
+    Dir.mktmpdir do |d|
+      factbase = File.join(d, 'base.fb')
+      html = File.join(d, 'base.html')
+      File.binwrite(factbase, fb.export)
+      Judges::Print.new(Loog::NULL).run({ 'format' => 'html', 'columns' => 'note' }, [factbase, html])
+      footer = Nokogiri::HTML(File.read(html)).at_css('footer').text
+      assert_match(/Factbase: 2 facts, version/, footer)
+      refute_includes(footer, (File.size(factbase) - 1).to_s)
+    end
   end
 
   def test_refuses_an_unknown_format
@@ -270,6 +364,32 @@ class TestPrint < Minitest::Test
     end
   end
 
+  def test_reprints_for_factbase_version
+    Dir.mktmpdir do |dir|
+      input = File.join(dir, 'base.fb')
+      File.binwrite(input, Factbase.new.export)
+      _, err, status = Open3.capture3(RbConfig.ruby, '-I', File.expand_path('../../lib', __dir__), '-e', <<~RUBY, input)
+        class Factbase
+          VERSION = '0.0.1'
+        end
+        require 'loog'
+        require 'judges/commands/print'
+        %w[xml html].each do |format|
+          opts = { 'format' => format, 'offline' => true }
+          Judges::Print.new(Loog::NULL).run(opts, [ARGV.first, ARGV.first + '.' + format])
+        end
+      RUBY
+      assert_predicate(status, :success?, err)
+      %w[xml html].each do |format|
+        path = "#{input}.#{format}"
+        assert_includes(File.read(path), '0.0.1')
+        Judges::Print.new(Loog::NULL).run({ 'format' => format, 'offline' => true }, [input, path])
+        assert_includes(File.read(path), Factbase::VERSION)
+        refute_includes(File.read(path), '0.0.1')
+      end
+    end
+  end
+
   def test_reprints_when_output_options_change
     Dir.mktmpdir do |d|
       f = File.join(d, 'base.fb')
@@ -328,6 +448,25 @@ class TestPrint < Minitest::Test
       assert_nil(script['integrity'])
     end
     assert_includes(loog.to_s, 'without integrity check')
+  end
+
+  def test_reuses_data_exports_for_html_options
+    Dir.mktmpdir do |dir|
+      input = File.join(dir, 'facts.fb')
+      fb = Factbase.new
+      fb.insert.what = 'release'
+      File.binwrite(input, fb.export)
+      %w[json xml yaml].each do |format|
+        output = File.join(dir, "report.#{format}")
+        loog = Loog::Buffer.new
+        printer = Judges::Print.new(loog)
+        printer.run({ 'format' => format }, [input, output])
+        printer.run(
+          { 'format' => format, 'title' => 'Next report', 'columns' => 'what', 'offline' => true }, [input, output]
+        )
+        assert_includes(loog.to_s, 'No need to print', format)
+      end
+    end
   end
 
   def test_reprints_when_an_html_option_changes
@@ -398,5 +537,89 @@ class TestPrint < Minitest::Test
         'directory'
       )
     end
+  end
+
+  def test_rejects_directory_as_cache_sidecar
+    Dir.mktmpdir do |d|
+      source = File.join(d, 'base.fb')
+      fb = Factbase.new
+      fb.insert.what = 'kept'
+      File.binwrite(source, fb.export)
+      output = File.join(d, 'report.yaml')
+      sidecar = "#{output}.judges-options"
+      FileUtils.mkdir_p(sidecar)
+      marker = File.join(sidecar, 'keep.txt')
+      File.write(marker, 'untouched')
+      [false, true].each do |force|
+        err =
+          assert_raises(ArgumentError) do
+            Judges::Print.new(Loog::NULL).run({ 'format' => 'yaml', 'force' => force }, [source, output])
+          end
+        assert_includes(err.message, 'cache sidecar')
+        assert_includes(err.message, 'directory')
+        refute_path_exists(output)
+        assert_path_exists(marker)
+      end
+    end
+  end
+
+  def test_rejects_directory_sidecar_before_importing
+    Dir.mktmpdir do |d|
+      output = File.join(d, 'report.yaml')
+      FileUtils.mkdir_p("#{output}.judges-options")
+      assert_raises(ArgumentError) do
+        Judges::Print.new(Loog::NULL).run({ 'format' => 'yaml' }, [File.join(d, 'missing.fb'), output])
+      end
+      refute_path_exists(output)
+    end
+  end
+
+  def test_rejects_linked_sidecar_directory
+    skip('Creating symbolic links requires extra privileges on Windows') if OS.windows?
+    Dir.mktmpdir do |d|
+      source = File.join(d, 'base.fb')
+      fb = Factbase.new
+      fb.insert.what = 'kept'
+      File.binwrite(source, fb.export)
+      output = File.join(d, 'report.yaml')
+      dir = File.join(d, 'sidecar_dir')
+      FileUtils.mkdir_p(dir)
+      File.symlink(dir, "#{output}.judges-options")
+      assert_raises(ArgumentError) do
+        Judges::Print.new(Loog::NULL).run({ 'format' => 'yaml' }, [source, output])
+      end
+      refute_path_exists(output)
+    end
+  end
+
+  private
+
+  def report
+    WebMock.disable_net_connect!
+    stub_request(:get, 'https://yegor256.github.io/judges/assets/index.css').to_return(body: 'nothing')
+    stub_request(:get, 'https://yegor256.github.io/judges/assets/index.js').to_return(body: 'nothing')
+    fb = Factbase.new
+    fb.insert
+    10.times do
+      f = fb.insert
+      f._id = 44
+      f.what = SecureRandom.hex(10)
+      f.when = Time.now
+      f.details = 'hey, друг'
+      f.ticket = 42
+      f.ticket = 55
+      f.stale = 'branch'
+      f.tombstone = Time.new(2020, 4, 1, 0, 0, 0, '+03:00')
+      f.pi = 3.1416
+      f.long_property = 'test_' * 100
+    end
+    html = File.join(__dir__, '../../temp/base.html')
+    FileUtils.rm_f(html)
+    Dir.mktmpdir do |d|
+      f = File.join(d, 'base.fb')
+      File.binwrite(f, fb.export)
+      Judges::Print.new(Loog::NULL).run({ 'format' => 'html', 'columns' => 'what,when,ticket' }, [f, html])
+    end
+    html
   end
 end

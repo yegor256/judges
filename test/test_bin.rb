@@ -28,6 +28,16 @@ class TestBin < Minitest::Test
     assert_includes(s, Judges::VERSION, s)
   end
 
+  def test_hello_reports_memory_in_mebibytes
+    memory = Total::Mem.new
+    Total::Mem.stub(:new, memory) do
+      memory.stub(:bytes, 1_048_576) do
+        output, = capture_subprocess_io { JudgesGLI.run(%w[--hello version]) }
+        assert_includes(output.lines.map(&:chomp), 'Total memory: 1 MiB')
+      end
+    end
+  end
+
   def test_update_lifetime_flag_type
     assert_equal(Float, JudgesGLI.commands[:update].flags[:lifetime].type)
   end
