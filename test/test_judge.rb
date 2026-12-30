@@ -85,6 +85,20 @@ class TestJudge < Minitest::Test
     end
   end
 
+  def test_preserves_the_epoch_zone
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'format/format.rb'), '$epoch.localtime("-08:00")')
+      save_it(File.join(dir, 'report/report.rb'), '$local[:day] = $epoch.strftime("%F")')
+      start = Time.new(2026, 1, 1, 1, 0, 0, '+00:00')
+      local = {}
+      fb = Factbase.new
+      Judges::Judge.new(File.join(dir, 'format'), nil, Loog::NULL, epoch: start).run(fb, {}, {}, {})
+      Judges::Judge.new(File.join(dir, 'report'), nil, Loog::NULL, epoch: start).run(fb, {}, local, {})
+      assert_equal('2026-01-01', local[:day])
+      assert_equal(0, start.utc_offset)
+    end
+  end
+
   def test_sets_judge_value_correctly
     Dir.mktmpdir do |d|
       j = 'this_is_it'
@@ -105,6 +119,18 @@ class TestJudge < Minitest::Test
       time = Time.now
       Judges::Judge.new(dir, nil, log, epoch: time).run(Factbase.new, {}, {}, {})
       assert_includes(log.to_s, "epoch=#{time}")
+    end
+  end
+
+  def test_loads_only_files_from_the_library
+    Dir.mktmpdir do |dir|
+      lib = File.join(dir, 'lib')
+      FileUtils.mkdir_p(File.join(lib, 'archive.rb'))
+      save_it(File.join(lib, 'helper.rb'), '$global[:answer] = 42')
+      save_it(File.join(dir, "#{File.basename(dir)}.rb"), '$fb.insert.value = $global.fetch(:answer)')
+      fb = Factbase.new
+      Judges::Judge.new(dir, lib, Loog::NULL).run(fb, {}, {}, {})
+      assert_equal(42, fb.query('(always)').first.value)
     end
   end
 

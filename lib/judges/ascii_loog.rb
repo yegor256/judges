@@ -41,46 +41,34 @@ class Judges::AsciiLoog
   # @return [String] The converted message with ASCII symbols
   def to_ascii(message)
     result = message.to_s
-    if result.encoding != Encoding::UTF_8
-      begin
-        result = result.encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
-      rescue Encoding::UndefinedConversionError, Encoding::InvalidByteSequenceError
-        result = result.force_encoding(Encoding::UTF_8).encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
+    result =
+      if result.encoding == Encoding::ASCII_8BIT
+        result.dup.force_encoding(Encoding::UTF_8)
+      elsif result.encoding != Encoding::UTF_8
+        result.encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
+      else
+        result
       end
-    end
+    result = result.scrub unless result.valid_encoding?
     UNICODE_TO_ASCII.each do |unicode, ascii|
       result = result.gsub(unicode, ascii)
     end
     result.encode(Encoding::ASCII, invalid: :replace, undef: :replace, replace: '?')
   end
 
-  # Log an info message, converting Unicode to ASCII.
-  # @param [String] message The message to log
-  def info(message)
-    @loog.info(to_ascii(message))
-  end
-
-  # Log a warning message, converting Unicode to ASCII.
-  # @param [String] message The message to log
-  def warn(message)
-    @loog.warn(to_ascii(message))
-  end
-
-  # Log an error message, converting Unicode to ASCII.
-  # @param [String] message The message to log
-  def error(message)
-    @loog.error(to_ascii(message))
-  end
-
-  # Log a debug message, converting Unicode to ASCII.
-  # @param [String] message The message to log
-  def debug(message)
-    @loog.debug(to_ascii(message))
+  %i[info warn error debug fatal unknown].each do |level|
+    define_method(level) do |message = nil, &block|
+      if block
+        @loog.public_send(level, message && to_ascii(message)) { to_ascii(block.call) }
+      else
+        @loog.public_send(level, to_ascii(message))
+      end
+    end
   end
 
   # Delegate all other methods to the original logger.
-  def method_missing(method, *, &)
-    @loog.public_send(method, *, &)
+  def method_missing(method, ...)
+    @loog.public_send(method, ...)
   end
 
   # Check if the original logger responds to a method.
