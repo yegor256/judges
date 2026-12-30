@@ -77,7 +77,7 @@ class Judges::Judge
       raise(StandardError, "Lib dir #{@lib.to_rel} is absent") unless File.exist?(@lib)
       raise(StandardError, "Lib #{@lib.to_rel} is not a directory") unless File.directory?(@lib)
       Dir.glob('*.rb', base: @lib).sort.each do |f|
-        path = File.absolute_path(File.join(@lib, f))
+        path = File.absolute_path(f, @lib)
         require_relative(path) if File.file?(path)
       end
     end
