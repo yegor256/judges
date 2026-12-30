@@ -258,6 +258,29 @@ class TestPull < Minitest::Test
   end
 
   def test_unlock_error_on_clean_success
+    Dir.mktmpdir do |dir|
+      unavailable(File.join(dir, 'base.fb'))
+    end
+  end
+
+  def test_unlock_inside_rescue
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'missing.fb')
+      begin
+        File.binread(file)
+        flunk('expected a fresh directory')
+      rescue Errno::ENOENT
+        unavailable(file)
+      end
+      saved = Factbase.new
+      saved.import(File.binread(file))
+      assert_equal([42], saved.query('(always)').each.map(&:foo))
+    end
+  end
+
+  private
+
+  def unavailable(file)
     WebMock.disable_net_connect!
     stub_request(:get, 'http://example.org/csrf').to_return(body: 'test-csrf-token')
     stub_request(:post, %r{http://example.org/lock/foo}).to_return(status: 302)
@@ -269,19 +292,13 @@ class TestPull < Minitest::Test
     fb = Factbase.new
     fb.insert.foo = 42
     stub_request(:get, 'http://example.org/pull/42.fb').to_return(body: fb.export, headers: {})
-    Dir.mktmpdir do |d|
-      assert_includes(
-        assert_raises(StandardError) do
-          Judges::Pull.new(Loog::NULL).run(
-            {
-              'token' => '000', 'host' => 'example.org', 'port' => 80,
-              'ssl' => false, 'wait' => 10, 'owner' => 'none', 'retries' => 1
-            },
-            ['foo', File.join(d, 'base.fb')]
-          )
-        end.message,
-        '503'
-      )
-    end
+    opts = {
+      'token' => '000', 'host' => 'example.org', 'port' => 80, 'ssl' => false,
+      'wait' => 10, 'owner' => 'none', 'retries' => 1
+    }
+    assert_includes(
+      assert_raises(StandardError) { Judges::Pull.new(Loog::NULL).run(opts, ['foo', file]) }.message,
+      '503'
+    )
   end
 end
