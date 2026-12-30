@@ -138,6 +138,39 @@ class TestStatistics < Minitest::Test
     assert_match(/fast-judge.*1\.000/, lines[2])
   end
 
+  def test_ranks_results_across_cycles
+    stats = Judges::Statistics.new
+    stats.record('audit', 0.5, 'SKIPPED (timeout)')
+    2.times { stats.record('audit', 1.0, 'ERROR') }
+    first = Loog::Buffer.new
+    stats.report(first)
+    assert_includes(first.to_s, '2xERROR, 1xSKIPPED (timeout)')
+    10.times { stats.record('audit', 0.1, 'OK') }
+    latest = Loog::Buffer.new
+    stats.report(latest)
+    assert_includes(latest.to_s, '10xOK, 2xERROR, 1xSKIPPED (timeout)')
+    refute_includes(first.to_s, '10xOK')
+  end
+
+  def test_orders_outcomes_per_judge
+    stats = Judges::Statistics.new
+    %w[OK ERROR].each do |result|
+      stats.record('scan', 1.0, result)
+      stats.record('publish', 1.0, result)
+    end
+    stats.record('scan', 0.5, 'OK')
+    stats.record('publish', 2.0, 'ERROR')
+    buffer = Loog::Buffer.new
+    stats.report(buffer)
+    rows = buffer.to_s.lines.map(&:strip)
+    scan = rows.select { |row| row.start_with?('scan') }
+    publish = rows.select { |row| row.start_with?('publish') }
+    assert_equal(1, scan.size)
+    assert_equal(1, publish.size)
+    assert_match(/2xOK, 1xERROR\z/, scan.first)
+    assert_match(/2xERROR, 1xOK\z/, publish.first)
+  end
+
   def test_report_format_headers
     stats = Judges::Statistics.new
     stats.record('test-judge', 1.0, 'OK')
