@@ -149,7 +149,7 @@ class TestUpload < Minitest::Test
         end
       end
     end
-    assert_equal(Judges::DurablePlaceholder::CONTENT, placed)
+    assert_equal("\x00JUDGES_DURABLE_UPLOAD_INCOMPLETE\x00".b, placed)
   end
 
   def test_fails_with_wrong_number_of_arguments
