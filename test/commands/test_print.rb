@@ -205,6 +205,39 @@ class TestPrint < Minitest::Test
     end
   end
 
+  def test_force_rebuilds_a_current_report
+    Dir.mktmpdir do |dir|
+      source = File.join(dir, 'base.fb')
+      target = File.join(dir, 'report.yaml')
+      fb = Factbase.new
+      fb.insert.score = 42
+      File.binwrite(source, fb.export)
+      printer = Judges::Print.new(Loog::NULL)
+      printer.run({ 'format' => 'yaml' }, [source, target])
+      expected = File.binread(target)
+      assert_includes(expected, '42')
+      File.binwrite(target, 'incomplete')
+      later = File.mtime(source) + 60
+      File.utime(later, later, target)
+      printer.run({ 'format' => 'yaml', 'force' => true }, [source, target])
+      assert_equal(expected, File.binread(target))
+    end
+  end
+
+  def test_refreshes_an_older_report
+    Dir.mktmpdir do |dir|
+      source = File.join(dir, 'base.fb')
+      target = File.join(dir, 'base.yaml')
+      File.binwrite(source, Factbase.new.export)
+      printer = Judges::Print.new(Loog::NULL)
+      printer.run({ 'format' => 'yaml', 'auto' => true }, [source])
+      old = Time.utc(2020, 1, 1)
+      File.utime(old, old, target)
+      printer.run({ 'format' => 'yaml', 'auto' => true }, [source])
+      assert_operator(File.mtime(target), :>, old)
+    end
+  end
+
   def test_xml_report_declares_english_language
     Dir.mktmpdir do |d|
       factbase = File.join(d, 'base.fb')
