@@ -3,6 +3,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Yegor Bugayenko
 # SPDX-License-Identifier: MIT
 
+require 'json'
 require 'loog'
 require_relative '../../lib/judges'
 require_relative '../../lib/judges/commands/test'
@@ -680,6 +681,38 @@ class TestTest < Minitest::Test
       Judges::Test.new(loog).run({ 'judge' => ['foo/testXv1'] }, [d])
       assert_includes(loog.to_s, '1 tests passed')
       refute_includes(loog.to_s, 'test.v1')
+    end
+  end
+
+  def test_counts_only_inputs_with_ids
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), '')
+      save_it(
+        File.join(dir, 'foo/mixed.yml'),
+        <<~YAML
+          repeat: 2
+          input:
+            - label: before
+            - label: scalar
+              _id: 70
+            - label: between
+            - _id: [90, 91]
+              label: list
+          after: [record.rb]
+        YAML
+      )
+      save_it(
+        File.join(dir, 'foo/record.rb'),
+        <<~RUBY
+          require 'json'
+          rows = $fb.query('(always)').each.map { |f| [f.label, f['_id']] }
+          File.write(File.join(__dir__, 'rows.json'), JSON.generate(rows))
+        RUBY
+      )
+      Judges::Test.new(Loog::NULL).run({}, [dir])
+      rows = JSON.parse(File.read(File.join(dir, 'foo/rows.json')))
+      assert_equal(%w[before scalar between list] * 2, rows.map(&:first))
+      assert_equal([nil, [1], nil, [2], nil, [3], nil, [4]], rows.map(&:last))
     end
   end
 
