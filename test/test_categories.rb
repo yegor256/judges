@@ -64,6 +64,23 @@ class TestCategories < Minitest::Test
     assert(cats.ok?('anything'))
   end
 
+  def test_strips_blank_filters
+    cats = Judges::Categories.new(['  ', ' , '], [' , slow', ''])
+    assert(cats.ok?(nil))
+    assert(cats.ok?('quick'))
+    assert(cats.ok?(''))
+    refute(cats.ok?('slow'))
+  end
+
+  def test_keeps_named_filters
+    cats = Judges::Categories.new([' , fast', 'slow,  '], 'slow')
+    assert(cats.ok?('fast'))
+    refute(cats.ok?(''))
+    refute(cats.ok?(nil))
+    refute(cats.ok?('slow'))
+    refute(cats.ok?(%w[fast slow]))
+  end
+
   def test_matches_numeric_category
     assert(Judges::Categories.new(['2024'], nil).ok?(2024))
     refute(Judges::Categories.new(nil, ['2024']).ok?([2024]))
