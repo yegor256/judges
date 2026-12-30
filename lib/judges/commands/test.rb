@@ -269,7 +269,7 @@ class Judges::Test
   # rubocop:disable Lint/RescueException
   rescue Exception => e
     # rubocop:enable Lint/RescueException
-    e
+    e unless e.is_a?(RuntimeError) && e.message == 'skip'
   ensure
     Dir.chdir(cwd) if cwd && !File.identical?('.', cwd)
   end
