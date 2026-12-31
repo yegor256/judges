@@ -693,11 +693,9 @@ class TestTest < Minitest::Test
           repeat: 2
           input:
             - label: before
-            - label: scalar
-              _id: 70
+            - { label: scalar, _id: 70 }
             - label: between
-            - _id: [90, 91]
-              label: list
+            - { _id: [90, 91], label: list }
           after: [record.rb]
         YAML
       )
@@ -710,9 +708,13 @@ class TestTest < Minitest::Test
         RUBY
       )
       Judges::Test.new(Loog::NULL).run({}, [dir])
-      rows = JSON.parse(File.read(File.join(dir, 'foo/rows.json')))
-      assert_equal(%w[before scalar between list] * 2, rows.map(&:first))
-      assert_equal([nil, [1], nil, [2], nil, [3], nil, [4]], rows.map(&:last))
+      assert_equal(
+        [
+          ['before', nil], ['scalar', [1]], ['between', nil], ['list', [2]],
+          ['before', nil], ['scalar', [3]], ['between', nil], ['list', [4]]
+        ],
+        JSON.parse(File.read(File.join(dir, 'foo/rows.json'))), 'Repeated rows have incorrect labels or IDs'
+      )
     end
   end
 
