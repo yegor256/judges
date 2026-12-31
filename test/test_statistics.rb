@@ -88,6 +88,37 @@ class TestStatistics < Minitest::Test
     assert_includes(buffer.to_s, 'N/A')
   end
 
+  def test_keeps_churn_after_timeout
+    stats = Judges::Statistics.new
+    stats.record('check', 0.5, 'OK', Factbase::Churn.new(2, 1, 4))
+    stats.record('check', 0, 'SKIPPED (timeout)')
+    stats.record('other', 0, 'SKIPPED (timeout)')
+    buffer = Loog::Buffer.new
+    stats.report(buffer)
+    lines = buffer.to_s.lines.map { |line| line.strip.split(/\t+/).map(&:strip) }
+    check = lines.find { |row| row.first == 'check' }
+    other = lines.find { |row| row.first == 'other' }
+    refute_nil(check)
+    refute_nil(other)
+    assert_equal(%w[2 2i/1d/4a], check[2, 2])
+    assert_equal(%w[1 N/A], other[2, 2])
+  end
+
+  def test_adds_churn_across_skipped_cycles
+    stats = Judges::Statistics.new
+    stats.record('audit', 0.5, 'OK', Factbase::Churn.new(3, 0, 5))
+    stats.record('audit', 0, 'SKIPPED (fail-fast)')
+    stats.record('audit', 0.25, 'OK', Factbase::Churn.new(1, 2, 3))
+    buffer = Loog::Buffer.new
+    stats.report(buffer)
+    row = buffer.to_s.lines.find { |line| line.strip.start_with?('audit') }
+    refute_nil(row)
+    fields = row.split("\t").map(&:strip)
+    assert_equal('3', fields[2])
+    assert_equal('4i/2d/8a', fields[3])
+    assert_includes(fields[4], 'SKIPPED (fail-fast)')
+  end
+
   def test_skipped_results
     stats = Judges::Statistics.new
     stats.record('timeout-judge', 0, 'SKIPPED (timeout)')
