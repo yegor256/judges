@@ -20,9 +20,8 @@ Feature: Join
     And Exit code is zero
     And I run bin/judges with "eval second.fb '$fb.insert.foo = 43'"
     And Exit code is zero
+    And I remember the bytes of "first.fb"
     When I run bin/judges with "join first.fb second.fb third.fb"
     Then Exit code is not zero
     And Stdout contains "Exactly two arguments required"
-    When I run bin/judges with "inspect first.fb"
-    Then Exit code is zero
-    And Stdout contains "Facts: 1"
+    And "first.fb" is byte-for-byte unchanged

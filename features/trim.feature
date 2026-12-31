@@ -22,9 +22,8 @@ Feature: Trim
     Given I make a temp directory
     And I run bin/judges with "eval first.fb '$fb.insert.foo = 42'"
     And Exit code is zero
+    And I remember the bytes of "first.fb"
     When I run bin/judges with "trim --query '(always)' first.fb second.fb"
     Then Exit code is not zero
     And Stdout contains "Exactly one argument required"
-    When I run bin/judges with "inspect first.fb"
-    Then Exit code is zero
-    And Stdout contains "Facts: 1"
+    And "first.fb" is byte-for-byte unchanged

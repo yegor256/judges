@@ -76,3 +76,11 @@ end
 Then(/^Exit code is not zero$/) do
   raise(StandardError, 'Zero exit code') if @exitstatus.zero?
 end
+
+Given(/^I remember the bytes of "([^"]*)"$/) do |file|
+  @snapshot = File.binread(file)
+end
+
+Then(/^"([^"]*)" is byte-for-byte unchanged$/) do |file|
+  raise(StandardError, "The file #{file} changed") unless File.binread(file) == @snapshot
+end
