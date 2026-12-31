@@ -35,7 +35,8 @@ global variables available to it:
   methods when called with dot notation and must be read via `$options['...']`;
 * `$local` — a hash map that is cleaned up when the execution of
   a judge is finished;
-* `$global` — a hash map that is never cleaned up;
+* `$global` — a hash map that is never cleaned up, except the `:fb` key,
+  which is reserved and removed before every judge starts;
 * `$judge` — the basename of the directory, where the `.rb` script is located;
 * `$epoch` — the time moment when the plugin was started;
 * `$kickoff` — the time moment when a judge was started.
@@ -97,6 +98,14 @@ of Ruby scripts that are executed after the judge
 
 The `expected_failure` (default: `[]`) is a list of strings; the exception
 being raised is accepted when its message contains at least one of them.
+
+To run just `fixtures/guess/guess_made.yml` while editing the judge:
+
+```bash
+bundle exec judges test --judge=guess/guess_made fixtures
+```
+
+Use `--judge=guess` to run all packs in that directory.
 
 ## Architecture
 

@@ -301,6 +301,91 @@ class TestPrint < Minitest::Test
     end
   end
 
+  def test_adds_no_space_for_skipped_properties
+    fb = Factbase.new
+    f = fb.insert
+    f.what = 'x'
+    f.when = Time.now
+    f.who = 'me'
+    Dir.mktmpdir do |d|
+      factbase = File.join(d, 'base.fb')
+      html = File.join(d, 'base.html')
+      File.binwrite(factbase, fb.export)
+      Judges::Print.new(Loog::NULL).run(
+        { 'format' => 'html', 'offline' => true, 'columns' => 'when,what' }, [factbase, html]
+      )
+      td = Nokogiri::HTML(File.read(html)).css('table#facts tbody tr td').last
+      assert_equal(' who:me', td.text, td.to_html)
+    end
+  end
+
+  def test_renders_empty_cell_for_absent_property
+    fb = Factbase.new
+    fb.insert.when = Time.now
+    Dir.mktmpdir do |d|
+      factbase = File.join(d, 'base.fb')
+      html = File.join(d, 'base.html')
+      File.binwrite(factbase, fb.export)
+      Judges::Print.new(Loog::NULL).run(
+        { 'format' => 'html', 'offline' => true, 'columns' => 'when,what' }, [factbase, html]
+      )
+      td = Nokogiri::HTML(File.read(html)).css('table#facts tbody tr td')[1]
+      assert_empty(td.children, td.to_html)
+    end
+  end
+
+  def test_spans_empty_row_over_every_header
+    fb = Factbase.new
+    fb.insert
+    Dir.mktmpdir do |d|
+      factbase = File.join(d, 'base.fb')
+      html = File.join(d, 'base.html')
+      File.binwrite(factbase, fb.export)
+      Judges::Print.new(Loog::NULL).run(
+        { 'format' => 'html', 'offline' => true, 'columns' => 'when,what,' }, [factbase, html]
+      )
+      doc = Nokogiri::HTML(File.read(html))
+      assert_equal(
+        doc.css('table#facts thead th').size.to_s,
+        doc.at_css('table#facts td.empty')['colspan'],
+        doc.to_html
+      )
+    end
+  end
+
+  def test_highlights_a_column
+    fb = Factbase.new
+    fb.insert.what = 'boom'
+    Dir.mktmpdir do |d|
+      factbase = File.join(d, 'base.fb')
+      html = File.join(d, 'base.html')
+      File.binwrite(factbase, fb.export)
+      Judges::Print.new(Loog::NULL).run(
+        { 'format' => 'html', 'offline' => true, 'columns' => 'what', 'highlighted' => 'what' }, [factbase, html]
+      )
+      doc = Nokogiri::HTML(File.read(html))
+      refute_nil(doc.at_css('table#facts tbody .highlighted'), doc.to_html)
+    end
+  end
+
+  def test_lists_hidden_values_in_tooltip
+    fb = Factbase.new
+    f = fb.insert
+    f.what = 'x'
+    f._job = 'aa'
+    f._job = 'bb'
+    Dir.mktmpdir do |d|
+      factbase = File.join(d, 'base.fb')
+      html = File.join(d, 'base.html')
+      File.binwrite(factbase, fb.export)
+      Judges::Print.new(Loog::NULL).run(
+        { 'format' => 'html', 'offline' => true, 'columns' => 'what', 'hidden' => '_job' }, [factbase, html]
+      )
+      span = Nokogiri::HTML(File.read(html)).at_css('table#facts span.hidden')
+      assert_equal('[aa, bb]', span['title'], span.to_html)
+    end
+  end
+
   def test_refuses_an_unknown_format
     Dir.mktmpdir do |d|
       f = File.join(d, 'base.fb')

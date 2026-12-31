@@ -11,7 +11,7 @@ table { table-layout: fixed; }
 table thead { display: table-header-group; }
 td { word-wrap: break-word; }
 .sorter { cursor: pointer; }
-.S { color: #4A5240; }
+.S { color: #4A5240; white-space: pre-wrap; }
 .T { color: #2471A3; }
 .I { color: #61304B; }
 .F { color: #5C0029; }
