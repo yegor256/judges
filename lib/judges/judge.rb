@@ -73,14 +73,7 @@ class Judges::Judge
     $local = local
     $epoch = @epoch.dup
     $kickoff = Time.now
-    unless @lib.nil?
-      raise(StandardError, "Lib dir #{@lib.to_rel} is absent") unless File.exist?(@lib)
-      raise(StandardError, "Lib #{@lib.to_rel} is not a directory") unless File.directory?(@lib)
-      Dir.glob('*.rb', base: @lib).sort.each do |f|
-        path = File.absolute_path(f, @lib)
-        require_relative(path) if File.file?(path)
-      end
-    end
+    libraries unless @lib.nil?
     s = File.join(@dir, script)
     raise(StandardError, "Can't load '#{s}'") unless File.exist?(s)
     env = ENV.to_h
@@ -140,6 +133,17 @@ class Judges::Judge
   #
   # @return [Array<String>] Array of absolute paths to all .yml files in the judge directory
   def tests
-    Dir.glob('*.yml', base: @dir).sort.map { |f| File.join(@dir, f) }
+    Dir.glob('*.yml', base: @dir).sort.map { |f| File.join(@dir, f) }.select { |path| File.file?(path) }
+  end
+
+  private
+
+  def libraries
+    raise(StandardError, "Lib dir #{@lib.to_rel} is absent") unless File.exist?(@lib)
+    raise(StandardError, "Lib #{@lib.to_rel} is not a directory") unless File.directory?(@lib)
+    Dir.glob('*.rb', base: @lib).sort.each do |f|
+      path = File.absolute_path(f, @lib)
+      require_relative(path) if File.file?(path)
+    end
   end
 end
