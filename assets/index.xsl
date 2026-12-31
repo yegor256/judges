@@ -160,7 +160,9 @@
     <tr>
       <td class="empty">
         <xsl:attribute name="colspan">
-          <xsl:value-of select="string-length($columns) - string-length(translate($columns, ',', '')) + 2"/>
+          <xsl:call-template name="width">
+            <xsl:with-param name="cols" select="$columns"/>
+          </xsl:call-template>
         </xsl:attribute>
         <xsl:text>nothing</xsl:text>
       </td>
@@ -185,6 +187,22 @@
       </xsl:when>
       <xsl:otherwise>
         <col class="w50"/>
+      </xsl:otherwise>
+    </xsl:choose>
+  </xsl:template>
+  <xsl:template name="width">
+    <xsl:param name="cols"/>
+    <xsl:choose>
+      <xsl:when test="string-length($cols) &gt; 0">
+        <xsl:variable name="rest">
+          <xsl:call-template name="width">
+            <xsl:with-param name="cols" select="substring-after($cols, ',')"/>
+          </xsl:call-template>
+        </xsl:variable>
+        <xsl:value-of select="$rest + 1"/>
+      </xsl:when>
+      <xsl:otherwise>
+        <xsl:text>1</xsl:text>
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
@@ -223,6 +241,9 @@
       <xsl:when test="string-length($cols) &gt; 0">
         <td>
           <xsl:variable name="c" select="substring-before(concat($cols, ','), ',')"/>
+          <xsl:if test="contains(concat(',', $highlighted, ','), concat(',', $c, ','))">
+            <xsl:attribute name="class">highlighted</xsl:attribute>
+          </xsl:if>
           <xsl:call-template name="value">
             <xsl:with-param name="v" select="$f/*[name()=$c]"/>
           </xsl:call-template>
@@ -235,10 +256,10 @@
       <xsl:otherwise>
         <td>
           <xsl:for-each select="$f/*">
-            <xsl:text> </xsl:text>
             <xsl:variable name="visible" select="string-length(substring-before(concat(' ,', $hidden, ','), concat(',', name(), ','))) = 0"/>
             <xsl:variable name="is-highlighted" select="contains(concat(',', $highlighted, ','),             concat(',', name(), ','))"/>
             <xsl:if test="string-length(substring-before(concat(' ,', $columns, ','), concat(',', name(), ','))) = 0">
+              <xsl:text> </xsl:text>
               <xsl:choose>
                 <xsl:when test="$visible">
                   <span>
@@ -249,7 +270,24 @@
                   </span>
                 </xsl:when>
                 <xsl:otherwise>
-                  <span class="hidden" title="{.}">
+                  <span class="hidden">
+                    <xsl:attribute name="title">
+                      <xsl:choose>
+                        <xsl:when test="v">
+                          <xsl:text>[</xsl:text>
+                          <xsl:for-each select="v">
+                            <xsl:if test="position() &gt; 1">
+                              <xsl:text>, </xsl:text>
+                            </xsl:if>
+                            <xsl:value-of select="."/>
+                          </xsl:for-each>
+                          <xsl:text>]</xsl:text>
+                        </xsl:when>
+                        <xsl:otherwise>
+                          <xsl:value-of select="."/>
+                        </xsl:otherwise>
+                      </xsl:choose>
+                    </xsl:attribute>
                     <xsl:value-of select="name()"/>
                   </span>
                 </xsl:otherwise>
@@ -274,6 +312,7 @@
   <xsl:template name="value">
     <xsl:param name="v"/>
     <xsl:choose>
+      <xsl:when test="not($v)"/>
       <xsl:when test="$v/v">
         <xsl:text>[</xsl:text>
         <xsl:for-each select="$v/v">
