@@ -62,6 +62,11 @@ Then(/^([a-z].+) contains "([^"]*)"$/) do |file, txt|
   raise(StandardError, "The file #{file} doesn't contain '#{txt}':\n#{data}") unless data.include?(txt)
 end
 
+Then(/^([a-z].+) doesn't contain "([^"]*)"$/) do |file, txt|
+  data = File.read(file)
+  raise(StandardError, "The file #{file} contains '#{txt}':\n#{data}") if data.include?(txt)
+end
+
 Then(/^([a-z.]+) lists integer foo values "([\d,]*)"$/) do |file, csv|
   doc = Nokogiri::XML(File.read(file), &:strict)
   root = doc.at_xpath('/fb')
