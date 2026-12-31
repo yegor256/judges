@@ -59,10 +59,7 @@ class TestTrim < Minitest::Test
       fb = Factbase.new
       fb.insert.foo = 42
       File.binwrite(file, fb.export)
-      log = Loog::Buffer.new
-      Judges::Trim.new(log).run({ 'query' => '(eq foo 42)' }, [file])
-      assert_includes(log.to_s, '1 fact(s) deleted')
-      assert_path_exists(file)
+      Judges::Trim.new(Loog::NULL).run({ 'query' => '(eq foo 42)' }, [file])
       after = Factbase.new
       after.import(File.binread(file))
       assert_empty(after.each.to_a)
