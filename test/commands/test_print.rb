@@ -205,22 +205,23 @@ class TestPrint < Minitest::Test
     end
   end
 
-  def test_force_rebuilds_a_current_report
+  def test_keeps_a_report_as_old_as_the_source
     Dir.mktmpdir do |dir|
       source = File.join(dir, 'base.fb')
-      target = File.join(dir, 'report.yaml')
+      target = File.join(dir, 'base.yaml')
       fb = Factbase.new
       fb.insert.score = 42
       File.binwrite(source, fb.export)
       printer = Judges::Print.new(Loog::NULL)
-      printer.run({ 'format' => 'yaml' }, [source, target])
-      expected = File.binread(target)
-      assert_includes(expected, '42')
-      File.binwrite(target, 'incomplete')
-      later = File.mtime(source) + 60
-      File.utime(later, later, target)
-      printer.run({ 'format' => 'yaml', 'force' => true }, [source, target])
-      assert_equal(expected, File.binread(target))
+      printer.run({ 'format' => 'yaml', 'auto' => true }, [source])
+      sidecar = "#{target}.judges-options"
+      stamp = File.binread(sidecar)
+      refute_empty(stamp)
+      File.binwrite(target, 'edited report')
+      time = File.mtime(source)
+      File.utime(time, time, target)
+      printer.run({ 'format' => 'yaml', 'auto' => true }, [source])
+      assert_equal(['edited report', stamp], [File.binread(target), File.binread(sidecar)])
     end
   end
 
