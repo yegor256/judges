@@ -58,6 +58,19 @@ class TestTest < Minitest::Test
     end
   end
 
+  def test_pack_timing_after_clock_rewind
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), '$fb.insert.what = "tested"')
+      save_it(File.join(dir, 'foo/pack.yml'), "expected:\n  - /fb/f[what='tested']\n")
+      loog = Loog::Buffer.new
+      wall = Time.utc(2026, 1, 1)
+      Time.stub(:now, -> { wall -= 10 }) do
+        Judges::Test.new(loog).run({}, [dir])
+      end
+      assert_match(%r{foo/pack\s+\d+\.\d{3}\s+OK}, loog.to_s)
+    end
+  end
+
   def test_refuses_a_judge_name_that_matches_nothing
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.bar = 4')
@@ -325,9 +338,9 @@ class TestTest < Minitest::Test
       save_it(File.join(jobs, 'foo/foo.rb'), "raise 'bad input'")
       save_it(File.join(jobs, 'foo/x.yml'), 'expected_failure: true')
       { File.join(dir, 'nolib') => 'is absent', file => 'is not a directory' }.each do |lib, message|
-        loog = Loog::Buffer.new
-        assert_raises(StandardError) { Judges::Test.new(loog).run({ 'lib' => lib }, [jobs]) }
-        assert_includes(loog.to_s, message)
+        error = assert_raises(StandardError) { Judges::Test.new(Loog::NULL).run({ 'lib' => lib }, [jobs]) }
+        assert_includes(error.message, File.basename(lib))
+        assert_includes(error.message, message)
       end
     end
   end

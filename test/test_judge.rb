@@ -122,6 +122,24 @@ class TestJudge < Minitest::Test
     end
   end
 
+  def test_rejects_an_invalid_library
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'file')
+      save_it(file, 'not a directory')
+      save_it(File.join(dir, "#{File.basename(dir)}.rb"), '$fb.insert')
+      fb = Factbase.new
+      { File.join(dir, 'nolib') => 'is absent', file => 'is not a directory' }.each do |lib, message|
+        error =
+          assert_raises(Judges::Judge::LibraryError) do
+            Judges::Judge.new(dir, lib, Loog::NULL).run(fb, {}, {}, {})
+          end
+        assert_includes(error.message, File.basename(lib))
+        assert_includes(error.message, message)
+      end
+      assert_equal(0, fb.size)
+    end
+  end
+
   def test_loads_only_files_from_the_library
     Dir.mktmpdir do |dir|
       lib = File.join(dir, 'lib')
@@ -190,6 +208,15 @@ class TestJudge < Minitest::Test
       assert_equal(2, tests.size)
       assert_includes(tests.map { |t| File.basename(t) }, 'test1.yml')
       assert_includes(tests.map { |t| File.basename(t) }, 'test2.yml')
+    end
+  end
+
+  def test_ignores_pack_directories
+    Dir.mktmpdir do |dir|
+      pack = File.join(dir, 'active.yml')
+      save_it(pack, 'input: []')
+      save_it(File.join(dir, 'archive.yml/old.yml'), 'input: []')
+      assert_equal([pack], Judges::Judge.new(dir, nil, Loog::NULL).tests)
     end
   end
 
