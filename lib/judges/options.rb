@@ -134,10 +134,10 @@ class Judges::Options
   end
 
   %i[class clone display dup extend freeze hash method tap then].each do |m|
-    define_method(m) do |*args, &block|
+    define_method(m) do |*args, **kwargs, &block|
       k = m.to_s.upcase.to_sym
       return to_h[k] if to_h.key?(k)
-      super(*args, &block)
+      super(*args, **kwargs, &block)
     end
   end
 
