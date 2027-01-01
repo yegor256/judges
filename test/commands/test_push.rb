@@ -150,6 +150,39 @@ class TestPush < Minitest::Test
     end
   end
 
+  def test_stops_when_the_lock_is_taken
+    stub_request(:get, 'https://example.org/csrf').to_return(body: 'test-csrf-token')
+    lock = stub_request(:post, 'https://example.org/lock/report').to_return(status: 409)
+    push = stub_request(:put, 'https://example.org/push/report').to_return(status: 200, body: '42')
+    unlock = stub_request(:post, 'https://example.org/unlock/report').to_return(status: 302)
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'local.fb')
+      fb = Factbase.new
+      fb.insert.score = 42
+      File.binwrite(path, fb.export)
+      log = Loog::Buffer.new
+      error =
+        assert_raises(RuntimeError) do
+          Judges::Push.new(log).run(
+            {
+              'host' => 'example.org',
+              'port' => 443,
+              'ssl' => true,
+              'token' => '000',
+              'owner' => 'runner'
+            },
+            ['report', path]
+          )
+        end
+      assert_includes(error.message, 'already locked')
+      assert_includes(error.message, 'report')
+      assert_requested(lock, times: 1)
+      assert_not_requested(push)
+      assert_not_requested(unlock)
+      refute_includes(log.to_s, 'Pushed')
+    end
+  end
+
   def test_unlock_error_on_clean_success
     WebMock.disable_net_connect!
     stub_request(:get, 'http://example.org/csrf').to_return(body: 'test-csrf-token')
