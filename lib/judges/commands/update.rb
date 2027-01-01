@@ -254,12 +254,14 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
     start = Time.now
     result = 'OK'
     impact = nil
+    before = errors.size
     elapsed(@loog, level: Logger::INFO) do
       impact =
         one_judge(opts, fb, judge, global, options, errors) do |delta|
           impact = delta unless delta.zero?
           churn.append(delta.inserted, delta.deleted, delta.added)
         end
+      throw(:"❌ The '#{judge.name}' judge timed out (#{impact})") if errors.size > before
       throw(:"👍 The '#{judge.name}' judge made zero changes to #{fb.size} facts") if impact.zero?
       throw(:"👍 The '#{judge.name}' judge #{impact} out of #{fb.size} facts")
     end
@@ -274,7 +276,7 @@ class Judges::Update # rubocop:disable Metrics/ClassLength
     end
     impact || true
   ensure
-    statistics&.record(judge.name, Time.now - start, result, impact) if start
+    statistics&.record(judge.name, Time.now - start, errors.size > before ? 'ERROR' : result, impact) if start
   end
 
   def skip_judge?(judge, _idx, opts, errors, statistics)
