@@ -627,20 +627,24 @@ class TestPrint < Minitest::Test
     refute_includes(loog.to_s, 'without integrity check')
   end
 
-  def test_rejects_directory_as_output
-    Dir.mktmpdir do |d|
-      source = File.join(d, 'base.fb')
-      fb = Factbase.new
-      fb.insert.what = 'kept'
-      File.binwrite(source, fb.export)
-      dir = File.join(d, 'existing')
-      FileUtils.mkdir_p(dir)
-      assert_includes(
-        assert_raises(ArgumentError) do
-          Judges::Print.new(Loog::NULL).run({ 'format' => 'yaml' }, [source, dir])
-        end.message,
-        'directory'
-      )
+  def test_rejects_directory_before_import
+    Dir.mktmpdir do |dir|
+      source = File.join(dir, 'base.fb')
+      output = File.join(dir, 'existing')
+      File.binwrite(source, Factbase.new.export)
+      Dir.mkdir(output)
+      Dir.mkdir(File.join(dir, 'base.yaml'))
+      printer = Judges::Print.new(Loog::NULL)
+      File.stub(:binread, ->(path) { flunk("Unexpected read of #{path}") }) do
+        [[source, output], [source]].each do |args|
+          error =
+            assert_raises(ArgumentError) do
+              printer.run({ 'format' => 'yaml', 'auto' => args.one? }, args)
+            end
+          assert_includes(error.message, 'directory')
+          assert_includes(error.message, args.one? ? 'base.yaml' : 'existing')
+        end
+      end
     end
   end
 
