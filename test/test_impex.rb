@@ -3,6 +3,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Yegor Bugayenko
 # SPDX-License-Identifier: MIT
 
+require 'factbase/indexed/indexed_factbase'
 require 'loog'
 require 'tmpdir'
 require_relative '../lib/judges'
@@ -71,6 +72,38 @@ class TestImpex < Minitest::Test
       assert_equal(1, imported.size)
       assert_equal('release', imported.query('(always)').each.first.what)
       assert_includes(loog.to_s, "#{bytes.bytesize} bytes")
+    end
+  end
+
+  def test_yields_the_original_bytes
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'latest.fb')
+      loader = Judges::Impex.new(Loog::NULL, path)
+      fb = Factbase::IndexedFactbase.new(Factbase.new)
+      fb.insert.score = 42
+      raw = fb.export
+      File.binwrite(path, raw)
+      seen = []
+      first = loader.import { |bytes| seen << bytes }
+      assert_equal([42], first.query('(always)').map(&:score))
+      assert_equal([raw], seen)
+      plain = first.export
+      refute_equal(raw, plain)
+      File.binwrite(path, plain)
+      assert_equal([42], loader.import { |bytes| seen << bytes }.query('(always)').map(&:score))
+      assert_equal([raw, plain], seen)
+    end
+  end
+
+  def test_skips_yield_on_failed_import
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'latest.fb')
+      loader = Judges::Impex.new(Loog::NULL, path)
+      seen = []
+      assert_equal(0, loader.import(strict: false) { |bytes| seen << bytes }.size)
+      File.binwrite(path, '')
+      assert_raises(StandardError) { loader.import { |bytes| seen << bytes } }
+      assert_empty(seen)
     end
   end
 
