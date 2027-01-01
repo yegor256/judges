@@ -85,6 +85,38 @@ class TestJudge < Minitest::Test
     end
   end
 
+  def test_keeps_log_buffers_independent
+    Dir.mktmpdir do |root|
+      dir = File.join(root, 'report')
+      save_it(File.join(dir, 'report.rb'), '$loog.info($local.fetch(:message))')
+      original = Loog::Buffer.new
+      left = Loog::Buffer.new
+      right = Loog::Buffer.new
+      judge = Judges::Judge.new(dir, nil, original)
+      copies = [left, right].map { |out| judge.with_loog(out) }
+      copies.first.run(Factbase.new, {}, { message: 'pack-one' }, {})
+      copies.last.run(Factbase.new, {}, { message: 'pack-two' }, {})
+      judge.run(Factbase.new, {}, { message: 'pack-three' }, {})
+      assert_equal(['pack-one'], left.to_s.scan(/pack-\w+/))
+      assert_equal(['pack-two'], right.to_s.scan(/pack-\w+/))
+      assert_equal(['pack-three'], original.to_s.scan(/pack-\w+/))
+    end
+  end
+
+  def test_keeps_context_with_a_new_log
+    Dir.mktmpdir do |root|
+      dir = File.join(root, 'report')
+      lib = File.join(root, 'lib')
+      save_it(File.join(lib, 'helper.rb'), '$local[:loaded] = $judge')
+      save_it(File.join(dir, 'report.rb'), '$local[:start] = $epoch')
+      start = Time.utc(2025, 7, 3)
+      local = {}
+      Judges::Judge.new(dir, lib, Loog::NULL, epoch: start).with_loog(Loog::Buffer.new).run(Factbase.new, {}, local, {})
+      assert_equal('report', local[:loaded])
+      assert_equal(start, local[:start])
+    end
+  end
+
   def test_preserves_the_epoch_zone
     Dir.mktmpdir do |dir|
       save_it(File.join(dir, 'format/format.rb'), '$epoch.localtime("-08:00")')
