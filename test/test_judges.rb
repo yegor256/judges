@@ -35,12 +35,20 @@ class TestJudges < Minitest::Test
       names.each do |n|
         save_it(File.join(File.join(d, n), "#{n}.rb"), 'puts 1')
       end
-      list = Judges::Judges.new(d, nil, Loog::NULL, shuffle: 'b').each.to_a
-      assert_equal('banana', list[1].name)
-      assert_equal('blueberry', list[2].name)
-      refute_equal(names.join(' '), list.map(&:name).join(' '))
-      list = Judges::Judges.new(d, nil, Loog::NULL, shuffle: '').each.to_a
-      refute_equal(names.join(' '), list.map(&:name).join(' '))
+      pinned = []
+      free = []
+      [7, 119].each do |seed|
+        fixed = Judges::Judges.new(d, nil, Loog::NULL, shuffle: 'b', seed: seed).each.map(&:name)
+        assert_equal(%w[banana blueberry], fixed[1, 2])
+        assert_equal(names, fixed.sort)
+        pinned << fixed
+        order = Judges::Judges.new(d, nil, Loog::NULL, shuffle: '', seed: seed).each.map(&:name)
+        assert_equal(names, order.sort)
+        free << order
+      end
+      refute_equal(pinned.first, pinned.last)
+      refute_equal(free.first, free.last)
+      refute_equal(pinned, free)
     end
   end
 
@@ -50,9 +58,13 @@ class TestJudges < Minitest::Test
       names.each do |n|
         save_it(File.join(File.join(d, n), "#{n}.rb"), 'puts 1')
       end
-      list = Judges::Judges.new(d, nil, Loog::NULL, shuffle: '', boost: ['yellow']).each.to_a
-      assert_equal('yellow', list[0].name)
-      refute_equal((names - ['yellow']).join(' '), list[1..].map(&:name).join(' '))
+      [7, 119].each do |seed|
+        order = Judges::Judges.new(d, nil, Loog::NULL, seed: seed).each.map(&:name)
+        refute_equal('yellow', order.first, "Seed #{seed} must exercise the boost")
+        boosted = Judges::Judges.new(d, nil, Loog::NULL, seed: seed, boost: ['yellow']).each.map(&:name)
+        assert_equal('yellow', boosted.first)
+        assert_equal(order - ['yellow'], boosted.drop(1))
+      end
     end
   end
 
