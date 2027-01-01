@@ -692,6 +692,21 @@ class TestUpdate < Minitest::Test
     end
   end
 
+  def test_reports_a_skipped_judge_below_budget
+    output, facts = remaining(0.5)
+    assert_equal(0, facts)
+    assert_includes(output, 'not enough time left')
+    assert_includes(output, 'Judge execution summary:')
+    assert_match(%r{late\s+0\.000\s+1\s+N/A\s+SKIPPED \(timeout\)}, output)
+  end
+
+  def test_runs_the_judge_at_the_time_budget_boundary
+    output, facts = remaining(1.0)
+    assert_equal(1, facts)
+    refute_includes(output, 'SKIPPED (timeout)')
+    assert_match(/late\s+0\.000\s+1\s+\S+\s+OK/, output)
+  end
+
   def test_lifetime_timer_accounts_for_start
     Dir.mktmpdir do |d|
       file = File.join(d, 'base.fb')
@@ -908,6 +923,25 @@ class TestUpdate < Minitest::Test
       loog = Loog::Buffer.new
       Judges::Update.new(loog).run({ 'quiet' => true, 'max-cycles' => 2 }, [d, file])
       assert_includes(loog.to_s, 'Update completed in 2 cycle(s), did 0i/1d/0a')
+    end
+  end
+
+  private
+
+  def remaining(seconds)
+    Dir.mktmpdir do |d|
+      save_it(File.join(d, 'late/late.rb'), '$fb.insert.foo = 42')
+      file = File.join(d, 'base.fb')
+      loog = Loog::Buffer.new
+      opts = { 'lifetime' => 32.0, 'timeout' => 16.0, 'max-cycles' => 1, 'statistics' => true }
+      now = Time.now
+      update = Time.stub(:now, now - opts['lifetime'] + seconds) { Judges::Update.new(loog) }
+      Time.stub(:now, now) do
+        Timeout.stub(:timeout, ->(*, &block) { block.call }) { update.run(opts, [d, file]) }
+      end
+      fb = Factbase.new
+      fb.import(File.binread(file))
+      [loog.to_s, fb.size]
     end
   end
 end
