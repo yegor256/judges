@@ -17,3 +17,13 @@ Feature: Trim
     Given I run bin/judges with "trim simple.fb"
     Then Stdout contains "No facts deleted"
     And Exit code is zero
+
+  Scenario: Refuse a second factbase before removing any matches
+    Given I make a temp directory
+    And I run bin/judges with "eval first.fb '$fb.insert.foo = 42'"
+    And Exit code is zero
+    And I remember the bytes of "first.fb"
+    When I run bin/judges with "trim --query '(always)' first.fb second.fb"
+    Then Exit code is not zero
+    And Stdout contains "Exactly one argument required"
+    And "first.fb" is byte-for-byte unchanged

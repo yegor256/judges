@@ -13,3 +13,15 @@ Feature: Join
     Then I run bin/judges with "join first.fb second.fb"
     Then Exit code is zero
     And Stdout contains "joined"
+
+  Scenario: Refuse a third factbase before joining the first two
+    Given I make a temp directory
+    And I run bin/judges with "eval first.fb '$fb.insert.foo = 42'"
+    And Exit code is zero
+    And I run bin/judges with "eval second.fb '$fb.insert.foo = 43'"
+    And Exit code is zero
+    And I remember the bytes of "first.fb"
+    When I run bin/judges with "join first.fb second.fb third.fb"
+    Then Exit code is not zero
+    And Stdout contains "Exactly two arguments required"
+    And "first.fb" is byte-for-byte unchanged

@@ -18,3 +18,17 @@ Feature: Import
     Then I run bin/judges with "--verbose import simple.yaml simple.fb"
     Then Stdout contains "Import of 2 facts completed"
     And Exit code is zero
+
+  Scenario: Refuse a third path before appending the YAML
+    Given I make a temp directory
+    And I run bin/judges with "eval first.fb '$fb.insert.foo = 42'"
+    And Exit code is zero
+    And I have a "next.yaml" file with content:
+    """
+    - foo: 43
+    """
+    And I remember the bytes of "first.fb"
+    When I run bin/judges with "import next.yaml first.fb second.fb"
+    Then Exit code is not zero
+    And Stdout contains "Exactly two arguments required"
+    And "first.fb" is byte-for-byte unchanged
