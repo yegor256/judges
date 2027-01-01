@@ -78,4 +78,28 @@ class TestToRel < Minitest::Test
       end
     end
   end
+
+  def test_keeps_absolute_when_relative_is_longer
+    Dir.mktmpdir do |d|
+      abs = File.absolute_path(File.join(d, 'plain.rb'))
+      FileUtils.touch(abs)
+      fake =
+        Class.new do
+          define_method(:relative_path_from) { |_other| "../#{'../' * 60}plain.rb" }
+        end.new
+      Pathname.stub(:new, fake) do
+        assert_equal(abs, abs.to_rel)
+      end
+    end
+  end
+
+  def test_quotes_a_file_inside_a_dir_with_a_space
+    Dir.mktmpdir do |d|
+      dir = File.join(d, 'my judges')
+      FileUtils.mkdir_p(dir)
+      FileUtils.touch(File.join(dir, 'plain.rb'))
+      assert_match(%r{\A".*my judges/"\z}, dir.to_rel)
+      assert_match(%r{\A".*my judges/plain\.rb"\z}, File.join(dir, 'plain.rb').to_rel)
+    end
+  end
 end
