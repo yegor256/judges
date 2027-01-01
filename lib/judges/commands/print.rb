@@ -55,7 +55,7 @@ class Judges::Print
     raise(ArgumentError, "The cache sidecar path is a directory: #{sidecar.to_rel}") if File.directory?(sidecar)
     digest = nil
     fb = Judges::Impex.new(@loog, f).import { |bytes| digest = Digest::SHA256.hexdigest(bytes) }
-    fb.query("(not #{opts['query']})").delete! unless opts['query'].nil?
+    filter(fb, opts['query'])
     if File.exist?(o) && File.identical?(f, o)
       raise(ArgumentError, 'The output must not overwrite the input factbase')
     end
@@ -79,6 +79,11 @@ class Judges::Print
       return unless File.realdirpath(output) == File.realdirpath(sidecar)
     end
     raise(ArgumentError, 'The cache sidecar must differ from the output')
+  end
+
+  def filter(fb, query)
+    return if query.nil? || query == '(always)'
+    fb.query("(not #{query})").delete!
   end
 
   def write(output, sidecar, stamp, fmt, opts, fb)
