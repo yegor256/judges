@@ -92,7 +92,7 @@ class Judges::Judge
     rescue Exception => e
       # rubocop:enable Lint/RescueException
       raise(e) if e.is_a?(RuntimeError) && e.message == 'skip'
-      e = Judges::PrettyException.new(e) if e.is_a?(Octokit::ServerError)
+      reraise(e) if e.is_a?(Octokit::ServerError)
       @loog.error(Backtrace.new(e))
       raise(e) if e.is_a?(StandardError)
       raise(e) if e.is_a?(Timeout::ExitException)
@@ -145,5 +145,14 @@ class Judges::Judge
       path = File.absolute_path(f, @lib)
       require_relative(path) if File.file?(path)
     end
+  end
+
+  private
+
+  # Log a short server error and keep the complete response as its cause.
+  def reraise(origin)
+    error = Judges::PrettyException.new(origin)
+    @loog.error(Backtrace.new(error))
+    raise(error, cause: origin)
   end
 end
