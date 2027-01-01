@@ -677,6 +677,50 @@ class TestPrint < Minitest::Test
     end
   end
 
+  def test_trims_and_deduplicates_html_columns
+    WebMock.disable_net_connect!
+    Dir.mktmpdir do |d|
+      factbase = File.join(d, 'base.fb')
+      fb = Factbase.new
+      fb.insert.then do |f|
+        f.what = 'push'
+        f.when = Time.utc(2026, 1, 1)
+        f.who = 'alice'
+      end
+      File.binwrite(factbase, fb.export)
+      html = File.join(d, 'base.html')
+      Judges::Print.new(Loog::NULL).run(
+        { 'format' => 'html', 'columns' => ' what, , when, what ', 'offline' => true },
+        [factbase, html]
+      )
+      doc = Nokogiri::HTML(File.read(html))
+      assert_equal(3, doc.xpath('//colgroup/col').size)
+      assert_equal(['what', 'when', 'Other properties'], doc.css('table thead th').map { |th| th.text.strip })
+      cells = doc.css('table tbody tr td').map(&:text)
+      assert_equal('push', cells[0].strip)
+      assert_includes(cells[1], '2026-01-01')
+      refute_includes(cells[2], 'when')
+    end
+  end
+
+  def test_whitespace_only_columns_use_defaults
+    WebMock.disable_net_connect!
+    Dir.mktmpdir do |d|
+      factbase = File.join(d, 'base.fb')
+      fb = Factbase.new
+      fb.insert.what = 'push'
+      File.binwrite(factbase, fb.export)
+      html = File.join(d, 'base.html')
+      Judges::Print.new(Loog::NULL).run(
+        { 'format' => 'html', 'columns' => ' ,  , ', 'offline' => true },
+        [factbase, html]
+      )
+      doc = Nokogiri::HTML(File.read(html))
+      assert_equal(3, doc.xpath('//colgroup/col').size)
+      assert_equal(['when', 'what', 'Other properties'], doc.css('table thead th').map { |th| th.text.strip })
+    end
+  end
+
   private
 
   def report
