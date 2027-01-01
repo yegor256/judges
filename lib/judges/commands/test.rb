@@ -60,10 +60,11 @@ class Judges::Test
         tests += run_judge_tests(judge, buf, opts, judges, visible, times, errors, skips)
         tested += 1
       end
-      if tested.zero? && !visible.empty? && !(opts['judge'] || []).empty?
+      bad = (opts['judge'] || []).reject { |n| visible.include?(n.split('/').first) }
+      unless bad.empty? || visible.empty?
         raise(
           StandardError,
-          "No judge matches --judge=#{opts['judge'].join(',')}, while these are available: #{visible.join(', ')}"
+          "No judge matches --judge=#{bad.join(',')}, while these are available: #{visible.join(', ')}"
         )
       end
       Judges::TestSummary.new(@loog).print(times, errors, skips, tested, tests)
