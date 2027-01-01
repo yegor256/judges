@@ -293,6 +293,33 @@ class TestOptions < Minitest::Test
     assert_equal('json', opts.format)
   end
 
+  def test_can_thaw_a_copy_without_unfreezing_options
+    opts = Judges::Options.new('count=42').freeze
+    copy = opts.clone(freeze: false)
+    assert_predicate(opts, :frozen?)
+    refute_predicate(copy, :frozen?)
+    refute_same(opts, copy)
+    assert_equal(42, copy.count)
+    assert_equal(opts.to_h, copy.to_h)
+  end
+
+  def test_can_freeze_a_clone_of_mutable_options
+    opts = Judges::Options.new('name=foo')
+    copy = opts.clone(freeze: true)
+    assert_predicate(copy, :frozen?)
+    refute_predicate(opts, :frozen?)
+    assert_equal('foo', copy.name)
+    refute_predicate(opts.clone, :frozen?)
+  end
+
+  def test_plain_clone_keeps_frozen_state
+    opts = Judges::Options.new('count=17').freeze
+    copy = opts.clone
+    assert_predicate(copy, :frozen?)
+    refute_same(opts, copy)
+    assert_equal(17, copy[:count])
+  end
+
   def test_bracket_access_for_unwrapped_object_methods
     opts = Judges::Options.new(%w[object_id=abc inspect=xyz])
     assert_kind_of(Integer, opts.object_id)
