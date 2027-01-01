@@ -571,6 +571,24 @@ class TestUpdate < Minitest::Test
     end
   end
 
+  def test_preserves_shuffle_prefix_positions
+    Dir.mktmpdir do |dir|
+      names = %w[alpha beta coreone coretwo corn delta echo]
+      names.each do |name|
+        save_it(File.join(dir, name, "#{name}.rb"), "$fb.insert.ran = '#{name}'")
+      end
+      [7, 42].each do |seed|
+        file = File.join(dir, "#{seed}.fb")
+        Judges::Update.new(Loog::NULL).run({ 'shuffle' => 'core', 'seed' => seed, 'max-cycles' => 1 }, [dir, file])
+        fb = Factbase.new
+        fb.import(File.binread(file))
+        order = fb.query('(exists ran)').each.map(&:ran)
+        assert_equal(%w[coreone coretwo], order[2, 2], "order with seed #{seed}: #{order}")
+        assert_equal(Judges::Judges.new(dir, nil, Loog::NULL, shuffle: 'core', seed:).each.map(&:name), order)
+      end
+    end
+  end
+
   def test_seed_parameter_is_passed_through
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), '$fb.insert')
