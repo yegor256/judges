@@ -47,10 +47,7 @@ class Judges::Pull
         jid = wait(name, baza, baza.recent(name), opts['wait'])
         baza.lock(name, opts['owner'])
         begin
-          unless baza.exit_code(jid).zero?
-            @loog.warn("STDOUT of the job ##{jid} (from the server):\n#{baza.stdout(jid)}")
-            raise(StandardError, "The job ##{jid} ('#{name}') is broken, maybe you should expire it")
-          end
+          verify(baza, name, jid)
           fb.import(baza.pull(jid))
           Judges::Impex.new(@loog, args[1]).export(fb)
         ensure
@@ -77,6 +74,17 @@ class Judges::Pull
     msg = "Failed to unlock '#{name}': #{e.message}"
     @loog&.warn(msg)
     $loog&.warn(msg) if $loog && $loog != @loog
+  end
+
+  # Check the selected job again under the lock, after waiting without it.
+  def verify(baza, name, jid)
+    current = baza.recent(name)
+    unless current == jid
+      raise(StandardError, "The latest job for '#{name}' changed from ##{jid} to ##{current}, retry pull")
+    end
+    return if baza.exit_code(jid).zero?
+    @loog.warn("STDOUT of the job ##{jid} (from the server):\n#{baza.stdout(jid)}")
+    raise(StandardError, "The job ##{jid} ('#{name}') is broken, maybe you should expire it")
   end
 
   def wait(name, baza, id, limit)

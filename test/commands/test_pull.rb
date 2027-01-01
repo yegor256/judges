@@ -141,6 +141,36 @@ class TestPull < Minitest::Test
     assert_requested(unlock)
   end
 
+  def test_refuses_a_job_superseded_before_lock
+    WebMock.disable_net_connect!
+    stub_request(:get, 'http://example.org/csrf').to_return(body: 'test-csrf-token')
+    stub_request(:get, 'http://example.org/exists/foo').to_return(body: 'yes')
+    latest = '42'
+    stub_request(:get, 'http://example.org/recent/foo.txt').to_return { { body: latest } }
+    stub_request(:get, 'http://example.org/finished/42').to_return(body: 'yes')
+    stub_request(:post, %r{http://example.org/lock/foo}).to_return do
+      latest = '43'
+      { status: 302 }
+    end
+    stub_request(:get, 'http://example.org/exit/42.txt').to_return(body: '0')
+    stale = stub_request(:get, 'http://example.org/pull/42.fb').to_return(body: Factbase.new.export)
+    unlock = stub_request(:post, %r{http://example.org/unlock/foo}).to_return(status: 302)
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'current.fb')
+      fb = Factbase.new
+      fb.insert.what = 'local'
+      saved = fb.export
+      File.binwrite(file, saved)
+      opts = { 'token' => '000', 'host' => 'example.org', 'port' => 80, 'ssl' => false, 'wait' => 10, 'owner' => 'ci' }
+      error = assert_raises(StandardError) { Judges::Pull.new(Loog::NULL).run(opts, ['foo', file]) }
+      assert_includes(error.message, '#42')
+      assert_includes(error.message, '#43')
+      assert_not_requested(stale)
+      assert_equal(saved, File.binread(file))
+      assert_requested(unlock, times: 1)
+    end
+  end
+
   def test_fails_on_timeout_without_locking
     WebMock.disable_net_connect!
     stub_request(:get, 'http://example.org/csrf').to_return(body: 'test-csrf-token')
