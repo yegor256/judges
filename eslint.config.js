@@ -22,5 +22,13 @@ module.exports = [
       'no-undef': 'off',
       'one-var': 'off'
     }
+  },
+  {
+    ...configs.recommended,
+    files: ['test/**/*.mjs'],
+    languageOptions: {
+      ecmaVersion: 2020,
+      globals: { URL: 'readonly' }
+    }
   }
 ];
