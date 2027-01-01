@@ -80,6 +80,9 @@ class Judges::Import
           "The fact ##{index} in #{file.to_rel} must be a map of properties, while #{fact.class} found"
         )
       end
+      fact.each do |key, values|
+        raise(ArgumentError, "Empty list for '#{key}' in fact ##{index} of #{file.to_rel}") if values == []
+      end
       props = doc.root.children[index].children
       seen = {}
       props.each_slice(2) do |key, _|
