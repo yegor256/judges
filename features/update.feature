@@ -18,6 +18,29 @@ Feature: Update
     Then Stdout contains "Update completed in 3 cycle(s), did 3i/0d/3a"
     And Exit code is zero
 
+  Scenario Outline: Select judges with repeated --judge options
+    Given I make a temp directory
+    And I have a "alpha/alpha.rb" file with content:
+    """
+      $fb.insert.selected = 'alpha'
+    """
+    And I have a "beta/beta.rb" file with content:
+    """
+      $fb.insert.selected = 'beta'
+    """
+    And I have a "gamma/gamma.rb" file with content:
+    """
+      $fb.insert.selected = 'gamma'
+    """
+    When I run bin/judges with "update --judge <first> --judge <second> --max-cycles 1 . selection.fb"
+    Then Exit code is zero
+    And the selected judges in "selection.fb" are "<names>"
+
+    Examples:
+      | first | second | names      |
+      | beta  | alpha  | alpha,beta |
+      | gamma | gamma  | gamma      |
+
   Scenario: Generate a summary fact, with errors
     Given I make a temp directory
     Then I have a "buggy/buggy.rb" file with content:
