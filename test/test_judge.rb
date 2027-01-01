@@ -122,6 +122,24 @@ class TestJudge < Minitest::Test
     end
   end
 
+  def test_rejects_an_invalid_library
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'file')
+      save_it(file, 'not a directory')
+      save_it(File.join(dir, "#{File.basename(dir)}.rb"), '$fb.insert')
+      fb = Factbase.new
+      { File.join(dir, 'nolib') => 'is absent', file => 'is not a directory' }.each do |lib, message|
+        error =
+          assert_raises(Judges::Judge::LibraryError) do
+            Judges::Judge.new(dir, lib, Loog::NULL).run(fb, {}, {}, {})
+          end
+        assert_includes(error.message, File.basename(lib))
+        assert_includes(error.message, message)
+      end
+      assert_equal(0, fb.size)
+    end
+  end
+
   def test_loads_only_files_from_the_library
     Dir.mktmpdir do |dir|
       lib = File.join(dir, 'lib')

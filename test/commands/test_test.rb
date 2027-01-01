@@ -330,6 +330,52 @@ class TestTest < Minitest::Test
     end
   end
 
+  def test_rejects_an_invalid_library_path
+    Dir.mktmpdir do |dir|
+      jobs = File.join(dir, 'jobs')
+      file = File.join(dir, 'file')
+      save_it(file, 'not a directory')
+      save_it(File.join(jobs, 'foo/foo.rb'), "raise 'bad input'")
+      save_it(File.join(jobs, 'foo/x.yml'), 'expected_failure: true')
+      { File.join(dir, 'nolib') => 'is absent', file => 'is not a directory' }.each do |lib, message|
+        error = assert_raises(StandardError) { Judges::Test.new(Loog::NULL).run({ 'lib' => lib }, [jobs]) }
+        assert_includes(error.message, File.basename(lib))
+        assert_includes(error.message, message)
+      end
+    end
+  end
+
+  def test_rejects_a_helper_that_exits
+    Dir.mktmpdir do |dir|
+      jobs = File.join(dir, 'jobs')
+      lib = File.join(dir, 'lib')
+      save_it(File.join(jobs, 'foo/foo.rb'), "raise 'bad input'")
+      save_it(File.join(jobs, 'foo/x.yml'), 'expected_failure: true')
+      save_it(File.join(lib, 'loader.rb'), 'exit(1)')
+      loog = Loog::Buffer.new
+      assert_raises(StandardError) { Judges::Test.new(loog).run({ 'lib' => lib }, [jobs]) }
+      assert_includes(loog.to_s, 'Failed to load')
+      assert_includes(loog.to_s, 'loader.rb')
+    end
+  end
+
+  def test_rejects_a_library_failure
+    Dir.mktmpdir do |dir|
+      jobs = File.join(dir, 'jobs')
+      lib = File.join(dir, 'lib')
+      helper = File.join(lib, 'loader.rb')
+      marker = File.join(dir, 'ran')
+      save_it(File.join(jobs, 'foo/foo.rb'), "File.write(#{marker.inspect}, 'yes'); raise 'bad input'")
+      save_it(File.join(jobs, 'foo/x.yml'), 'expected_failure: [bad input]')
+      save_it(helper, "raise 'bad input'")
+      assert_raises(StandardError) { Judges::Test.new(Loog::NULL).run({ 'lib' => lib }, [jobs]) }
+      refute_path_exists(marker)
+      save_it(helper, 'nil')
+      Judges::Test.new(Loog::NULL).run({ 'lib' => lib }, [jobs])
+      assert_equal('yes', File.read(marker))
+    end
+  end
+
   def test_with_expected_failure
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), 'raise "this is intentional";')

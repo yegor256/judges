@@ -268,6 +268,7 @@ class Judges::Test
   # rubocop:disable Lint/RescueException
   rescue Exception => e
     # rubocop:enable Lint/RescueException
+    raise if e.is_a?(Judges::Judge::LibraryError)
     e unless e.is_a?(RuntimeError) && e.message == 'skip'
   end
 
