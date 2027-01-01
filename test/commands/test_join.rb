@@ -126,6 +126,38 @@ class TestJoin < Minitest::Test
     end
   end
 
+  def test_join_numbers_only_identified_rows
+    Dir.mktmpdir do |dir|
+      master = File.join(dir, 'master.fb')
+      slave = File.join(dir, 'slave.fb')
+      base = Factbase.new
+      base.insert.then do |fact|
+        fact.tag = 'existing'
+        fact._id = 7
+      end
+      incoming = Factbase.new
+      incoming.insert.tag = 'before'
+      incoming.insert.then do |fact|
+        fact.tag = 'first'
+        fact._id = 7
+      end
+      incoming.insert.tag = 'between'
+      incoming.insert.then do |fact|
+        fact.tag = 'second'
+        fact._id = 42
+      end
+      File.binwrite(master, base.export)
+      File.binwrite(slave, incoming.export)
+      Judges::Join.new(Loog::NULL).run({}, [master, slave])
+      joined = Factbase.new
+      joined.import(File.binread(master))
+      assert_equal(
+        [['existing', [7]], ['before', nil], ['first', [8]], ['between', nil], ['second', [9]]],
+        joined.query('(always)').map { |fact| [fact.tag, fact['_id']] }
+      )
+    end
+  end
+
   def test_increments_large_whole_float_ids
     Dir.mktmpdir do |dir|
       master = File.join(dir, 'master.fb')
