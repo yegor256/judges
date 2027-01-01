@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: MIT
 
 require 'English'
+require 'nokogiri'
 require 'securerandom'
 require 'tmpdir'
 
@@ -64,6 +65,25 @@ end
 Then(/^([a-z].+) doesn't contain "([^"]*)"$/) do |file, txt|
   data = File.read(file)
   raise(StandardError, "The file #{file} contains '#{txt}':\n#{data}") if data.include?(txt)
+end
+
+Then(/^([a-z.]+) lists integer foo values "([\d,]*)"$/) do |file, csv|
+  doc = Nokogiri::XML(File.read(file), &:strict)
+  root = doc.at_xpath('/fb')
+  raise(StandardError, "No factbase in #{file}") unless root
+  expected = csv.split(',')
+  rows = root.xpath('f')
+  if rows.size != expected.size
+    raise(StandardError, "Expected #{expected.size} facts in #{file}: #{doc}")
+  end
+  actual =
+    rows.map do |row|
+      values = row.xpath('foo')
+      raise(StandardError, "Expected one foo in #{row}") unless values.one?
+      raise(StandardError, "Expected integer foo in #{row}") unless values.first['t'] == 'I'
+      values.first.text
+    end
+  raise(StandardError, "Expected #{expected.inspect}, got #{actual.inspect}") unless actual == expected
 end
 
 Then(/^Stdout contains "([^"]*)"$/) do |txt|

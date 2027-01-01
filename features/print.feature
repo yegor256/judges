@@ -39,14 +39,24 @@ Feature: Print
     Then I run bin/judges with "print --format=xml --auto simple.fb"
     Then Stdout contains "printed"
     And Exit code is zero
+    And simple.xml lists integer foo values "42"
 
   Scenario: Simple print of a small factbase, to XML, with a query
     Given I make a temp directory
     Then I run bin/judges with "--verbose eval simple.fb '$fb.insert.foo = 42'"
     Then I run bin/judges with "--verbose eval simple.fb '$fb.insert.foo = 43'"
-    Then I run bin/judges with "print '--query=(eq foo 43)' --auto simple.fb"
+    Then I run bin/judges with "print --format=xml '--query=(eq foo 43)' --auto simple.fb"
     Then Stdout contains "printed"
     And Exit code is zero
+    And simple.xml lists integer foo values "43"
+
+  Scenario: Print an empty XML selection
+    Given I make a temp directory
+    Then I run bin/judges with "--verbose eval simple.fb '$fb.insert.foo = 42'"
+    And Exit code is zero
+    Then I run bin/judges with "print --format=xml '--query=(eq foo 99)' --auto simple.fb"
+    And Exit code is zero
+    Then simple.xml lists integer foo values ""
 
   Scenario: Print twice, without --force
     Given I make a temp directory
