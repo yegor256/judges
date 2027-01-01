@@ -153,7 +153,7 @@ class TestDownload < Minitest::Test
     stub_request(:get, 'http://example.org/csrf').to_return(body: 'test-csrf-token')
     stub_request(:post, %r{http://example.org/durables/42/lock}).to_return(status: 302)
     stub_request(:get, 'http://example.org/durables/42').to_return(
-      status: 200, body: Judges::DurablePlaceholder::CONTENT, headers: {}
+      status: 200, body: "\x00JUDGES_DURABLE_UPLOAD_INCOMPLETE\x00".b, headers: {}
     )
     stub_request(:post, %r{http://example.org/durables/42/unlock}).to_return(status: 302)
     Dir.mktmpdir do |d|
@@ -172,6 +172,32 @@ class TestDownload < Minitest::Test
       end.tap { |error| assert_match(/incomplete upload/, error.message) }
       assert_equal('keep existing local file', File.read(file))
     end
+  end
+
+  def test_downloads_files_resembling_the_marker
+    WebMock.disable_net_connect!
+    marker = "\x00JUDGES_DURABLE_UPLOAD_INCOMPLETE\x00".b
+    files = [marker.chop + "\x01".b, marker + "\xFF".b]
+    stub_request(:get, 'http://example.org/durable-find?file=report.bin&pname=archive')
+      .to_return(status: 200, body: '73')
+    stub_request(:get, 'http://example.org/csrf').to_return(body: 'test-csrf-token')
+    stub_request(:post, %r{http://example.org/durables/73/lock}).to_return(status: 302)
+    stub_request(:get, 'http://example.org/durables/73')
+      .to_return(*files.map { |bytes| { status: 200, body: bytes, headers: {} } })
+    stub_request(:post, %r{http://example.org/durables/73/unlock}).to_return(status: 302)
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'report.bin')
+      files.each do |bytes|
+        Judges::Download.new(Loog::NULL).run(
+          { 'token' => '000', 'host' => 'example.org', 'port' => 80, 'ssl' => false },
+          ['archive', path]
+        )
+        assert_equal(bytes, File.binread(path))
+      end
+    end
+    assert_requested(:post, %r{http://example.org/durables/73/lock}, times: files.size)
+    assert_requested(:get, 'http://example.org/durables/73', times: files.size)
+    assert_requested(:post, %r{http://example.org/durables/73/unlock}, times: files.size)
   end
 
   def test_fails_with_wrong_number_of_arguments
