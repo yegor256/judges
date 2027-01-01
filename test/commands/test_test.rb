@@ -165,6 +165,47 @@ class TestTest < Minitest::Test
     end
   end
 
+  def test_rejects_an_empty_property_list_in_input
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), '$fb.insert.ran = 1')
+      save_it(
+        File.join(dir, 'foo/bad.yml'),
+        <<~YAML
+          input:
+            - label: [first, second]
+            - what: sample
+              label: []
+          expected:
+            - /fb/f[what='sample' and not(label)]
+        YAML
+      )
+      save_it(File.join(dir, 'foo/control.yml'), "input: []\nexpected: [/fb/f/ran]")
+      loog = Loog::Buffer.new
+      assert_raises(StandardError) { Judges::Test.new(loog).run({}, [dir]) }
+      assert_includes(loog.to_s, 'Empty list for label in input fact 2')
+      assert_match(%r{foo/control\s+\S+\s+OK}, loog.to_s)
+    end
+  end
+
+  def test_keeps_generated_ids_and_multivalued_input
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), 'nil')
+      save_it(
+        File.join(dir, 'foo/pack.yml'),
+        <<~YAML
+          input:
+            - _id: []
+              label: [abc, def]
+          expected:
+            - /fb/f[_id=1 and label/v='abc' and label/v='def']
+        YAML
+      )
+      loog = Loog::Buffer.new
+      Judges::Test.new(loog).run({}, [dir])
+      assert_includes(loog.to_s, '1 tests passed')
+    end
+  end
+
   def test_keeps_every_value_of_a_list_in_input
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), '$fb.query("(exists many)").each { |f| f.seen = f["many"].join(",") }')
