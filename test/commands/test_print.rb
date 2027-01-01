@@ -205,6 +205,40 @@ class TestPrint < Minitest::Test
     end
   end
 
+  def test_keeps_a_report_as_old_as_the_source
+    Dir.mktmpdir do |dir|
+      source = File.join(dir, 'base.fb')
+      target = File.join(dir, 'base.yaml')
+      fb = Factbase.new
+      fb.insert.score = 42
+      File.binwrite(source, fb.export)
+      printer = Judges::Print.new(Loog::NULL)
+      printer.run({ 'format' => 'yaml', 'auto' => true }, [source])
+      sidecar = "#{target}.judges-options"
+      stamp = File.binread(sidecar)
+      refute_empty(stamp)
+      File.binwrite(target, 'edited report')
+      time = File.mtime(source)
+      File.utime(time, time, target)
+      printer.run({ 'format' => 'yaml', 'auto' => true }, [source])
+      assert_equal(['edited report', stamp], [File.binread(target), File.binread(sidecar)])
+    end
+  end
+
+  def test_refreshes_an_older_report
+    Dir.mktmpdir do |dir|
+      source = File.join(dir, 'base.fb')
+      target = File.join(dir, 'base.yaml')
+      File.binwrite(source, Factbase.new.export)
+      printer = Judges::Print.new(Loog::NULL)
+      printer.run({ 'format' => 'yaml', 'auto' => true }, [source])
+      old = Time.utc(2020, 1, 1)
+      File.utime(old, old, target)
+      printer.run({ 'format' => 'yaml', 'auto' => true }, [source])
+      assert_operator(File.mtime(target), :>, old)
+    end
+  end
+
   def test_xml_report_declares_english_language
     Dir.mktmpdir do |d|
       factbase = File.join(d, 'base.fb')
