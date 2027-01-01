@@ -615,6 +615,42 @@ class TestTest < Minitest::Test
     end
   end
 
+  def test_rejects_duplicate_input_keys
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), '$fb.insert.done = 1')
+      save_it(
+        File.join(dir, 'foo/pack.yml'),
+        "input:\n  - tag: old\n    'tag': new\nexpected:\n  - /fb/f[tag='new']\n"
+      )
+      loog = Loog::Buffer.new
+      assert_raises(StandardError) { Judges::Test.new(loog).run({}, [dir]) }
+      assert_includes(loog.to_s, 'pack.yml:3')
+      assert_includes(loog.to_s, 'duplicate input property "tag"')
+    end
+  end
+
+  def test_allows_keys_in_two_facts
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), '$fb.insert.done = 1')
+      save_it(
+        File.join(dir, 'foo/pack.yml'),
+        <<~YAML
+          input:
+            - _id: 1
+              tag: [one, two]
+            - _id: 2
+              tag: three
+          expected:
+            - /fb/f[_id=1 and tag/v[1]='one' and tag/v[2]='two']
+            - /fb/f[_id=2 and tag='three']
+        YAML
+      )
+      loog = Loog::Buffer.new
+      Judges::Test.new(loog).run({}, [dir])
+      assert_includes(loog.to_s, '1 tests passed')
+    end
+  end
+
   def test_shares_global_with_before_judge
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'setup/setup.rb'), '$global[:token] = "abc"')
