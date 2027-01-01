@@ -257,6 +257,7 @@ class Judges::Test
   end
 
   def capture(fbx, judge, options, timeout, global)
+    cwd = Dir.pwd
     Timeout.timeout(timeout || nil) do
       judge.run(fbx, global, {}, options)
     rescue Timeout::Error => e
@@ -269,6 +270,8 @@ class Judges::Test
   rescue Exception => e
     # rubocop:enable Lint/RescueException
     e unless e.is_a?(RuntimeError) && e.message == 'skip'
+  ensure
+    Dir.chdir(cwd) if cwd && !File.identical?('.', cwd)
   end
 
   def assert(judge, tname, fb, yaml)
