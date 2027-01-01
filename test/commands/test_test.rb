@@ -38,6 +38,18 @@ class TestTest < Minitest::Test
     end
   end
 
+  def test_blank_enable_runs_the_pack
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), '$fb.insert.what = "actual"')
+      save_it(File.join(dir, 'foo/broken.yml'), "category: quick\nexpected:\n  - /fb/f[what='missing']")
+      loog = Loog::Buffer.new
+      assert_raises(StandardError) do
+        Judges::Test.new(loog).run({ 'enable' => [' , '], 'judge' => [] }, [dir])
+      end
+      assert_includes(loog.to_s, "foo/broken doesn't match")
+    end
+  end
+
   def test_positive
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), '$fb.query("(eq foo 42)").each { |f| f.bar = 4 }')
