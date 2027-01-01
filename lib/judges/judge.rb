@@ -64,6 +64,7 @@ class Judges::Judge
   # @raise [RuntimeError] If the lib directory doesn't exist, the script can't be loaded, or execution fails
   # rubocop:disable-next Metrics/MethodLength
   def run(fb, global, local, options)
+    previous = [$fb, $judge, $options, $loog, $global, $local, $epoch, $kickoff]
     $fb = fb
     $judge = File.basename(@dir)
     $options = options
@@ -98,9 +99,10 @@ class Judges::Judge
       raise(e) if e.is_a?(Timeout::ExitException)
       raise(StandardError, "#{e.message} (#{e.class.name})")
     ensure
-      $fb = $judge = $options = $loog = $epoch = $kickoff = nil
       ENV.replace(env)
     end
+  ensure
+    restore(previous)
   end
 
   # Returns the name of the judge.
@@ -145,5 +147,11 @@ class Judges::Judge
       path = File.absolute_path(f, @lib)
       require_relative(path) if File.file?(path)
     end
+  end
+
+  private
+
+  def restore(previous)
+    $fb, $judge, $options, $loog, $global, $local, $epoch, $kickoff = previous
   end
 end
