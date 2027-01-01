@@ -45,16 +45,13 @@ class Judges::Pull
     elapsed(@loog, level: Logger::INFO) do
       if baza.name_exists?(name)
         jid = wait(name, baza, baza.recent(name), opts['wait'])
-        baza.lock(name, opts['owner'])
-        begin
+        locked(baza, name, opts['owner']) do
           unless baza.exit_code(jid).zero?
             @loog.warn("STDOUT of the job ##{jid} (from the server):\n#{baza.stdout(jid)}")
             raise(StandardError, "The job ##{jid} ('#{name}') is broken, maybe you should expire it")
           end
           fb.import(baza.pull(jid))
           Judges::Impex.new(@loog, args[1]).export(fb)
-        ensure
-          unlock(baza, name, opts['owner'])
         end
         throw(:"👍 Pulled #{fb.size} facts by name '#{name}'")
       else
@@ -65,15 +62,27 @@ class Judges::Pull
 
   private
 
+  def locked(baza, name, owner)
+    baza.lock(name, owner)
+    complete = false
+    begin
+      yield
+      complete = true
+    ensure
+      unlock(baza, name, owner, complete)
+    end
+  end
+
   # Unlock the factbase, preserving any in-flight exception.
   # @param [BazaRb] baza The client
   # @param [String] name The factbase name
   # @param [String] owner The lock owner
-  def unlock(baza, name, owner)
+  # @param [Boolean] complete Whether the download and export both finished
+  def unlock(baza, name, owner, complete)
     inflight = $ERROR_INFO
     baza.unlock(name, owner)
   rescue StandardError => e
-    raise if inflight.nil? || inflight.is_a?(UncaughtThrowError)
+    raise if complete || inflight.nil? || inflight.is_a?(UncaughtThrowError)
     msg = "Failed to unlock '#{name}': #{e.message}"
     @loog&.warn(msg)
     $loog&.warn(msg) if $loog && $loog != @loog
