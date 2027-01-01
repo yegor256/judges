@@ -742,6 +742,42 @@ class TestTest < Minitest::Test
     end
   end
 
+  def test_orders_the_summary_by_duration
+    times = {
+      'alpha/rebuild-index' => 2.125,
+      'beta/rebuild-index' => 12.375,
+      'alpha/verify-checksums' => 0.375,
+      'beta/verify-checksums' => 0.0
+    }
+    loog = Loog::Buffer.new
+    elapsed(loog) do
+      Judges::TestSummary.new(loog).print(times, ['alpha/rebuild-index'], [], 2, 3)
+    end
+    rows = loog.to_s.lines.grep(%r{(?:alpha|beta)/}).map(&:split)
+    assert_equal(
+      %w[beta/rebuild-index alpha/rebuild-index alpha/verify-checksums beta/verify-checksums],
+      rows.map(&:first)
+    )
+    assert_equal(%w[12.375 2.125 0.375 0.000], rows.map { |row| row[1] })
+    assert_equal(%w[OK ERROR OK OK], rows.map(&:last))
+  end
+
+  def test_orders_timings_before_rounding_for_display
+    [
+      { 'beta/slow' => 1.0004, 'beta/fast' => 1.0001 },
+      { 'beta/fast' => 1.0001, 'beta/slow' => 1.0004 }
+    ].each do |times|
+      loog = Loog::Buffer.new
+      elapsed(loog) do
+        Judges::TestSummary.new(loog).print(times, [], [], 1, 2)
+      end
+      rows = loog.to_s.lines.grep(%r{beta/}).map(&:split)
+      assert_equal(%w[beta/slow beta/fast], rows.map(&:first))
+      assert_equal(%w[1.000 1.000], rows.map { |row| row[1] })
+      assert_equal(%w[OK OK], rows.map(&:last))
+    end
+  end
+
   def test_summary_shows_skipped_on_disable
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.bar = 4')
