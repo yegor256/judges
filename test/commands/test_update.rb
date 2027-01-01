@@ -413,6 +413,36 @@ class TestUpdate < Minitest::Test
     end
   end
 
+  def test_reports_deletions_in_all_three_outputs
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'prune/prune.rb'), '$fb.query(\'(eq state "stale")\').delete!')
+      file = File.join(dir, 'base.fb')
+      report = File.join(dir, 'churn.txt')
+      before = Factbase.new
+      before.insert.state = 'stale'
+      before.insert.state = 'kept'
+      before.insert.state = 'stale'
+      File.binwrite(file, before.export)
+      loog = Loog::Buffer.new
+      Judges::Update.new(loog).run(
+        { 'churn' => report, 'max-cycles' => 1, 'summary' => 'add', 'statistics' => true }, [dir, file]
+      )
+      after = Factbase.new
+      after.import(File.binread(file))
+      assert_equal(2, after.size)
+      assert_equal(['kept'], after.query('(exists state)').each.map(&:state))
+      summaries = after.query('(eq what "judges-summary")').each.to_a
+      assert_equal(1, summaries.size)
+      summary = summaries.first
+      assert_equal(1, summary.cycles)
+      assert_equal(2, summary.deleted)
+      assert_equal(0, summary.inserted)
+      assert_equal(0, summary.added)
+      assert_equal('0i/2d/0a', File.read(report))
+      assert_match(%r{prune\s+[\d.]+\s+1\s+0i/2d/0a\s}, loog.to_s)
+    end
+  end
+
   def test_summarizes_added_cycles_and_version
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.then { |f| f.foo = 1; f.bar = 2 }')
