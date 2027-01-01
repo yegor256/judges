@@ -283,6 +283,24 @@ class TestPrint < Minitest::Test
     end
   end
 
+  def test_reprints_a_touched_input
+    edited do |printer, input, report, timestamp|
+      newer = timestamp + 60
+      File.utime(newer, newer, input)
+      assert_operator(File.mtime(input), :>, File.mtime(report))
+      printer.run({ 'format' => 'yaml' }, [input, report])
+      assert_includes(File.read(report), 'what: 42')
+    end
+  end
+
+  def test_keeps_report_on_tied_times
+    edited do |printer, input, report, _timestamp|
+      assert_equal(File.mtime(input), File.mtime(report))
+      printer.run({ 'format' => 'yaml' }, [input, report])
+      assert_equal('edited', File.read(report))
+    end
+  end
+
   def test_footer_counts_every_fact
     WebMock.disable_net_connect!
     stub_request(:get, 'https://yegor256.github.io/judges/assets/index.css').to_return(body: 'nothing')
@@ -706,5 +724,21 @@ class TestPrint < Minitest::Test
       Judges::Print.new(Loog::NULL).run({ 'format' => 'html', 'columns' => 'what,when,ticket' }, [f, html])
     end
     html
+  end
+
+  def edited
+    Dir.mktmpdir do |dir|
+      input = File.join(dir, 'base.fb')
+      report = File.join(dir, 'report.yml')
+      fb = Factbase.new
+      fb.insert.what = 42
+      File.binwrite(input, fb.export)
+      printer = Judges::Print.new(Loog::NULL)
+      printer.run({ 'format' => 'yaml' }, [input, report])
+      File.write(report, 'edited')
+      timestamp = Time.utc(2025, 1, 1)
+      File.utime(timestamp, timestamp, input, report)
+      yield(printer, input, report, timestamp)
+    end
   end
 end
