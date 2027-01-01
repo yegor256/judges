@@ -3,6 +3,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Yegor Bugayenko
 # SPDX-License-Identifier: MIT
 
+require 'json'
 require 'loog'
 require_relative '../../lib/judges'
 require_relative '../../lib/judges/commands/test'
@@ -693,6 +694,40 @@ class TestTest < Minitest::Test
       Judges::Test.new(loog).run({ 'judge' => ['foo/testXv1'] }, [d])
       assert_includes(loog.to_s, '1 tests passed')
       refute_includes(loog.to_s, 'test.v1')
+    end
+  end
+
+  def test_counts_only_inputs_with_ids
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), '')
+      save_it(
+        File.join(dir, 'foo/mixed.yml'),
+        <<~YAML
+          repeat: 2
+          input:
+            - label: before
+            - { label: scalar, _id: 70 }
+            - label: between
+            - { _id: [90, 91], label: list }
+          after: [record.rb]
+        YAML
+      )
+      save_it(
+        File.join(dir, 'foo/record.rb'),
+        <<~RUBY
+          require 'json'
+          rows = $fb.query('(always)').each.map { |f| [f.label, f['_id']] }
+          File.write(File.join(__dir__, 'rows.json'), JSON.generate(rows))
+        RUBY
+      )
+      Judges::Test.new(Loog::NULL).run({}, [dir])
+      assert_equal(
+        [
+          ['before', nil], ['scalar', [1]], ['between', nil], ['list', [2]],
+          ['before', nil], ['scalar', [3]], ['between', nil], ['list', [4]]
+        ],
+        JSON.parse(File.read(File.join(dir, 'foo/rows.json'))), 'Repeated rows have incorrect labels or IDs'
+      )
     end
   end
 
