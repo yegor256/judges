@@ -15,6 +15,7 @@ require_relative '../../judges'
 require_relative '../../judges/categories'
 require_relative '../../judges/judges'
 require_relative '../../judges/options'
+require_relative '../../judges/test_pack'
 require_relative '../../judges/test_summary'
 require_relative '../../judges/to_rel'
 
@@ -115,7 +116,7 @@ class Judges::Test
       badge = "#{judge.name}/#{tname}"
       start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       begin
-        yaml = YAML.load_file(f, permitted_classes: [Time])
+        yaml = Judges::TestPack.read(f)
         if skip_test?(buf, f, yaml, opts)
           skips << badge
           next
