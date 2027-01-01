@@ -3,6 +3,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Yegor Bugayenko
 # SPDX-License-Identifier: MIT
 
+require 'octokit'
 require_relative '../lib/judges/pretty_exception'
 require_relative 'test__helper'
 
@@ -40,6 +41,39 @@ class TestPrettyException < Minitest::Test
     txt = 'y' * 300
     pretty = Judges::PrettyException.new(ArgumentError.new(txt))
     assert_equal(txt.ellipsized(100, :right), assert_raises(ArgumentError) { raise(pretty) }.message)
+  end
+
+  def test_keeps_octokit_response_and_trace
+    request = {
+      status: 503,
+      url: 'https://api.github.com/repos/example/project',
+      method: :get,
+      response_headers: { 'x-github-request-id' => 'request-42' },
+      body: { message: 'Temporarily unavailable. ' * 20 }
+    }
+    failure = Octokit::ServerError.new(request)
+    trace = ['judges/build/build.rb:42', 'lib/judges/judge.rb:90']
+    failure.set_backtrace(trace)
+    original = failure.message
+    assert_operator(original.size, :>, 100)
+    pretty = Judges::PrettyException.new(failure)
+    raised = assert_raises(Octokit::ServerError) { raise(pretty) }
+    assert_equal(original.ellipsized(100, :right), raised.message)
+    assert_equal(503, raised.response_status)
+    assert_equal('request-42', raised.response_headers.fetch('x-github-request-id'))
+    assert_equal(request[:body], raised.response_body)
+    assert_equal(trace, raised.backtrace)
+    refute_same(failure, raised)
+    assert_equal(original, failure.message)
+    assert_equal(trace, failure.backtrace)
+  end
+
+  def test_respects_explicit_message
+    error = ArgumentError.new('initial context')
+    reason = 'invalid job'
+    pretty = Judges::PrettyException.new(error)
+    assert_equal(reason, assert_raises(ArgumentError) { raise(pretty, reason) }.message)
+    assert_equal('initial context', error.message)
   end
 
   def test_refuses_a_nil_exception
