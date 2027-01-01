@@ -317,6 +317,21 @@ class TestJudges < Minitest::Test
     end
   end
 
+  def test_refuses_a_missing_lib_and_a_file
+    Dir.mktmpdir do |dir|
+      lib = File.join(dir, 'helpers')
+      assert_includes(
+        assert_raises(StandardError) { Judges::Judges.new(dir, lib, Loog::NULL) }.message,
+        'helpers is absent'
+      )
+      save_it(lib, 'puts 1')
+      assert_includes(
+        assert_raises(StandardError) { Judges::Judges.new(dir, lib, Loog::NULL) }.message,
+        'helpers is not a directory'
+      )
+    end
+  end
+
   def test_refuses_a_nil_directory
     assert_includes(
       assert_raises(ArgumentError) { Judges::Judges.new(nil, nil, Loog::NULL) }.message,
