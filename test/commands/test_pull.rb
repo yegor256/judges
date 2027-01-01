@@ -15,6 +15,26 @@ require_relative '../test__helper'
 # Copyright:: Copyright (c) 2024-2026 Yegor Bugayenko
 # License:: MIT
 class TestPull < Minitest::Test
+  def test_absent_name_preserves_local_data
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'local.fb')
+      local = Factbase.new
+      local.insert.what = 'offline'
+      bytes = local.export
+      File.binwrite(file, bytes)
+      absent(file)
+      assert_equal(bytes, File.binread(file))
+    end
+  end
+
+  def test_absent_name_leaves_no_file
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'new.fb')
+      absent(file)
+      refute_path_exists(file)
+    end
+  end
+
   def test_wait_only_sleeps_for_the_time_left
     pull = Judges::Pull.new(Loog::NULL)
     baza = Object.new
@@ -283,5 +303,20 @@ class TestPull < Minitest::Test
         '503'
       )
     end
+  end
+
+  private
+
+  def absent(file)
+    exists = stub_request(:get, 'http://example.org/exists/missing').to_return(body: 'no')
+    loog = Loog::Buffer.new
+    Judges::Pull.new(loog).run(
+      { 'token' => '000', 'host' => 'example.org', 'port' => 80, 'ssl' => false, 'wait' => 0 },
+      ['missing', file]
+    )
+    assert_requested(exists, times: 1)
+    assert_not_requested(:get, 'http://example.org/recent/missing.txt')
+    assert_not_requested(:post, %r{http://example.org/lock/missing})
+    assert_includes(loog.to_s, "Nothing to pull - name 'missing' not found on server")
   end
 end
