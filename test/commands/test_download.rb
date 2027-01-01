@@ -145,6 +145,26 @@ class TestDownload < Minitest::Test
     assert_requested(:post, %r{http://example.org/durables/99/unlock}, times: 1)
   end
 
+  def test_empty_durable_replaces_previous_contents
+    WebMock.disable_net_connect!
+    origin = 'http://example.org'
+    stub_request(:get, "#{origin}/durable-find?file=data.bin&pname=demo").to_return(body: '42')
+    stub_request(:get, "#{origin}/csrf").to_return(body: 'test-csrf-token')
+    stub_request(:post, %r{http://example.org/durables/42/lock}).to_return(status: 302)
+    stub_request(:get, "#{origin}/durables/42").to_return(status: 200, body: '')
+    stub_request(:post, %r{http://example.org/durables/42/unlock}).to_return(status: 302)
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'data.bin')
+      File.binwrite(path, 'old local contents')
+      Judges::Download.new(Loog::NULL).run(
+        { 'token' => '000', 'host' => 'example.org', 'port' => 80, 'ssl' => false },
+        ['demo', path]
+      )
+      assert_empty(File.binread(path))
+    end
+    assert_requested(:post, %r{http://example.org/durables/42/unlock}, times: 1)
+  end
+
   def test_refuses_incomplete_durable
     WebMock.disable_net_connect!
     stub_request(:get, 'http://example.org/durable-find?file=incomplete.txt&pname=broken').to_return(
