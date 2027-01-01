@@ -196,13 +196,14 @@ class Judges::Test
     id = 1
     inputs = yaml['input']
     repetitions(yaml['repeat']).times do
-      inputs&.each do |i|
+      inputs&.each_with_index do |i, index|
         f = fb.insert
         i.each do |k, vv|
           if k == '_id'
             vv = id
             id += 1
           end
+          raise(ArgumentError, "Empty list for #{k} in input fact #{index + 1}") if vv == []
           (vv.is_a?(Array) ? vv : [vv]).each { |v| f.public_send(:"#{k}=", v.dup) }
         end
       end
