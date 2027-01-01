@@ -3,8 +3,8 @@
 # SPDX-FileCopyrightText: Copyright (c) 2024-2026 Yegor Bugayenko
 # SPDX-License-Identifier: MIT
 
-require 'ellipsized'
 require_relative '../judges'
+require_relative 'test_labels'
 
 # Summary printer for judge test runs.
 #
@@ -26,6 +26,7 @@ class Judges::TestSummary
   # @param [Integer] tests Number of test packs executed
   def print(times, errors, skips, tested, tests)
     unless times.empty?
+      labels = Judges::TestLabels.new(times.keys)
       fmt = "%-60s\t%9s\t%-9s"
       @loog.info(
         [
@@ -33,7 +34,7 @@ class Judges::TestSummary
           format(fmt, 'Script', 'Seconds', 'Result'),
           format(fmt, '---', '---', '---'),
           times.sort_by { |_, v| v }.reverse.map do |script, sec|
-            format(fmt, script.ellipsized(50), format('%.3f', sec), label(script, errors, skips))
+            format(fmt, labels[script], format('%.3f', sec), label(script, errors, skips))
           end.join("\n  ")
         ].join("\n  ")
       )
