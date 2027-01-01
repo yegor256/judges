@@ -80,16 +80,29 @@ class Judges::Import
           "The fact ##{index} in #{file.to_rel} must be a map of properties, while #{fact.class} found"
         )
       end
-      props = doc.root.children[index].children
-      seen = {}
-      props.each_slice(2) do |key, _|
-        name = reader.accept(key)
-        if seen.key?(name)
-          raise(ArgumentError, "Duplicate property #{name.inspect} in fact ##{index} of #{file.to_rel}, use a list")
-        end
-        seen[name] = true
-      end
+      validate(doc.root.children[index], reader, index, file)
     end
     yaml
+  end
+
+  # Check the keys of one fact or one of its merge sources.
+  # Each source has its own keys, so a local override is still valid.
+  # @param [Psych::Nodes::Mapping] mapping The original mapping
+  # @param [Psych::Visitors::NoAliasRuby] reader The key reader
+  # @param [Integer] index The index of the fact
+  # @param [String] file The source file
+  def validate(mapping, reader, index, file)
+    seen = {}
+    mapping.children.each_slice(2) do |key, value|
+      name = reader.accept(key)
+      if seen.key?(name)
+        raise(ArgumentError, "Duplicate property #{name.inspect} in fact ##{index} of #{file.to_rel}, use a list")
+      end
+      seen[name] = true
+      next unless name == '<<' && key.tag != 'tag:yaml.org,2002:str'
+      (value.sequence? ? value.children : [value]).each do |source|
+        validate(source, reader, index, file) if source.mapping?
+      end
+    end
   end
 end

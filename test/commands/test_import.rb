@@ -150,6 +150,39 @@ class TestImport < Minitest::Test
     end
   end
 
+  def test_refuses_duplicate_properties_inside_merges
+    Dir.mktmpdir do |dir|
+      yaml = File.join(dir, 'input.yml')
+      file = File.join(dir, 'base.fb')
+      original = Factbase.new
+      original.insert.tag = 'existing'
+      previous = original.export
+      File.binwrite(file, previous)
+      mapping = "{tag: first, 'tag': second}"
+      [mapping, "[#{mapping}]", "{<<: #{mapping}}"].each do |source|
+        File.write(yaml, "- tag: valid\n- <<: #{source}\n")
+        error = assert_raises(ArgumentError) { Judges::Import.new(Loog::NULL).run({}, [yaml, file]) }
+        assert_includes(error.message, 'input.yml')
+        assert_includes(error.message, 'Duplicate property "tag" in fact #1')
+        assert_equal(previous, File.binread(file))
+      end
+    end
+  end
+
+  def test_keeps_local_overrides_of_merged_properties
+    Dir.mktmpdir do |dir|
+      yaml = File.join(dir, 'input.yml')
+      file = File.join(dir, 'base.fb')
+      File.write(yaml, "- <<: [{tag: first}, {tag: second, count: 7}]\n  tag: local\n")
+      Judges::Import.new(Loog::NULL).run({}, [yaml, file])
+      fb = Factbase.new
+      fb.import(File.binread(file))
+      fact = fb.query('(always)').first
+      assert_equal(['local'], fact['tag'])
+      assert_equal([7], fact['count'])
+    end
+  end
+
   def test_checks_each_fact_separately
     Dir.mktmpdir do |d|
       yaml = File.join(d, 'input.yml')
