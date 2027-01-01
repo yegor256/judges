@@ -53,6 +53,34 @@ class TestTrim < Minitest::Test
     end
   end
 
+  def test_persists_an_empty_factbase
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'base.fb')
+      fb = Factbase.new
+      fb.insert.foo = 42
+      File.binwrite(file, fb.export)
+      Judges::Trim.new(Loog::NULL).run({ 'query' => '(eq foo 42)' }, [file])
+      after = Factbase.new
+      after.import(File.binread(file))
+      assert_empty(after.each.to_a)
+    end
+  end
+
+  def test_reuses_the_file_after_trimming_everything
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'base.fb')
+      io = Judges::Impex.new(Loog::NULL, file)
+      before = Factbase.new
+      %w[alpha beta].each { |name| before.insert.name = name }
+      io.export(before)
+      Judges::Trim.new(Loog::NULL).run({ 'query' => '(always)' }, [file])
+      nextgen = io.import
+      nextgen.insert.name = 'gamma'
+      io.export(nextgen)
+      assert_equal(['gamma'], io.import.each.map { |row| row.fetch('name').first })
+    end
+  end
+
   def test_trims_factbase
     Dir.mktmpdir do |d|
       file = File.join(d, 'base.fb')
