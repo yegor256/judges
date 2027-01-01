@@ -118,6 +118,21 @@ class TestEval < Minitest::Test
     end
   end
 
+  def test_saves_logged_edits_to_an_existing_file
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'base.fb')
+      fb = Factbase.new
+      fb.insert.foo = 41
+      File.binwrite(file, fb.export)
+      loog = Loog::Buffer.new
+      Judges::Eval.new(loog).run({ 'log' => true }, [file, '$fb.insert.foo = 42'])
+      assert_includes(loog.to_s, "Set 'foo' to 42 (Integer)")
+      saved = Factbase.new
+      saved.import(File.binread(file))
+      assert_equal([41, 42], saved.query('(exists foo)').each.map(&:foo).sort)
+    end
+  end
+
   def test_omits_fact_operation_logs_when_disabled
     Dir.mktmpdir do |d|
       loog = Loog::Buffer.new
