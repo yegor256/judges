@@ -742,6 +742,22 @@ class TestTest < Minitest::Test
     end
   end
 
+  def test_combines_category_filters
+    Dir.mktmpdir do |dir|
+      save_it(File.join(dir, 'foo/foo.rb'), '$fb.insert.bar = 4')
+      save_it(File.join(dir, 'foo/base.yml'), "category: core\nexpected:\n  - /fb/f[bar='4']")
+      save_it(File.join(dir, 'foo/allowed.yml'), "category: [small, core, extra]\nexpected:\n  - /fb/f[bar='4']")
+      save_it(File.join(dir, 'foo/blocked.yml'), "category: [core, slow]\nexpected:\n  - /fb/f[bar='4']")
+      save_it(File.join(dir, 'foo/outside.yml'), "category: small\nexpected:\n  - /fb/f[bar='4']")
+      loog = Loog::Buffer.new
+      Judges::Test.new(loog).run({ 'enable' => ['core'], 'disable' => ['slow'] }, [dir])
+      assert_equal(
+        { 'base' => 'OK', 'allowed' => 'OK', 'blocked' => 'SKIPPED', 'outside' => 'SKIPPED' },
+        loog.to_s.scan(%r{foo/(\w+)\s+[\d.]+\s+(OK|SKIPPED|ERROR)}).to_h
+      )
+    end
+  end
+
   def test_summary_shows_skipped_on_disable
     Dir.mktmpdir do |d|
       save_it(File.join(d, 'foo/foo.rb'), '$fb.insert.bar = 4')
