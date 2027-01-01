@@ -28,6 +28,36 @@ class TestTrim < Minitest::Test
     end
   end
 
+  def test_hides_row_numbers_from_exists
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'base.fb')
+      fb = Factbase.new
+      fb.insert.score = 7
+      fb.insert.score = 3
+      File.binwrite(file, fb.export)
+      Judges::Trim.new(Loog::NULL).run({ 'query' => '(exists _judges_row)' }, [file])
+      after = Factbase.new
+      after.import(File.binread(file))
+      assert_equal(fb.each.to_a, after.each.to_a)
+    end
+  end
+
+  def test_reserves_the_next_marker_in_a_query
+    Dir.mktmpdir do |dir|
+      file = File.join(dir, 'base.fb')
+      rows = [
+        { '_judges_row' => [10], 'score' => [7] },
+        { '_judges_row' => [20], 'score' => [7] },
+        { 'score' => [3] }
+      ]
+      File.binwrite(file, Factbase.new(rows).export)
+      Judges::Trim.new(Loog::NULL).run({ 'query' => '(and (eq _judges_row 10) (absent _judges_row_))' }, [file])
+      after = Factbase.new
+      after.import(File.binread(file))
+      assert_equal(rows.drop(1), after.each.to_a)
+    end
+  end
+
   def test_trims_only_the_first_match_without_ids
     Dir.mktmpdir do |dir|
       file = File.join(dir, 'base.fb')
