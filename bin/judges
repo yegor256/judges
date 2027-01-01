@@ -35,6 +35,7 @@ class JudgesGLI extend GLI::App
       rescue StandardError => e
         @@loog.error("Command '#{ruby}' failed in #{start.ago}")
         @@loog.error(Backtrace.new(e).to_s)
+        raise(e, @@loog.to_ascii(e.message), e.backtrace) if global[:ascii]
         raise e
       end
     end
