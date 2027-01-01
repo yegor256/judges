@@ -60,6 +60,17 @@ class TestOptions < Minitest::Test
     assert_equal({ PATH: 'C:\\tmp\\file' }, Judges::Options.new('path=C:\\tmp\\file').to_h)
   end
 
+  def test_splits_an_option_at_the_first_equals_sign
+    url = 'https://example.org/report?page=2&sort=desc'
+    pairs = ['label=', "url=#{url}", 'verbose']
+    [pairs, pairs.join(',')].each do |input|
+      options = Judges::Options.new(input)
+      assert_equal(url, options.url)
+      assert_equal('', options.label)
+      assert_equal('true', options.verbose)
+    end
+  end
+
   def test_equals_less_token_in_string
     opts = Judges::Options.new('token=abc123,max_speed=100,debug')
     assert_equal('abc123', opts.token)
