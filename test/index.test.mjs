@@ -8,10 +8,10 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 
-const load = () => {
+const load = (columns = [1]) => {
   let options;
   const document = {
-    querySelectorAll: () => [{ cellIndex: 1 }],
+    querySelectorAll: () => columns.map((cellIndex) => ({ cellIndex })),
     getElementById: () => ({})
   };
   const $ = (selector) => typeof selector === 'function' ?
@@ -34,6 +34,17 @@ test('integer column sorting preserves adjacent 64-bit values', () => {
   assert.equal(compare(larger, larger, true), 0);
   assert.equal(compare('', larger, true), 1);
   assert.equal(compare('', larger, false), -1);
+});
+
+test('numeric sorters keep their column indexes across a text column', () => {
+  const { headers, textSorter } = load([1, 3]);
+  assert.equal(headers[1].sorter, 'text');
+  assert.equal(headers[3].sorter, 'text');
+  assert.equal(headers[2], undefined);
+  assert.equal(textSorter[2], undefined);
+  assert.equal(textSorter[1]('0.75', '0.5', true), 1);
+  assert.equal(textSorter[3]('9007199254740993', '9.007199254740992e+15', true), 1);
+  assert.equal(textSorter[3]('9007199254740992', '9.007199254740992e+15', true), 0);
 });
 
 test('empty fact placeholder sorts as an empty cell', () => {
