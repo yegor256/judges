@@ -191,9 +191,9 @@ class JudgesGLI extend GLI::App
     c.flag([:query], default_value: '(always)')
     c.desc 'Comma-separated list of columns to display in HTML output (no spaces)'
     c.flag([:columns])
-    c.desc 'Comma-separated list of columns to highlight while rendering (no spaces)'
+    c.desc 'Comma-separated properties to highlight in HTML (surrounding spaces are ignored)'
     c.flag([:highlighted])
-    c.desc 'Comma-separated list of columns to hide from rendering (no spaces)'
+    c.desc 'Comma-separated properties to hide in HTML (surrounding spaces are ignored)'
     c.flag([:hidden])
     c.desc 'Force printing even if the target file exists and is newer than the factbase (up to date)'
     c.switch([:force], default_value: false)

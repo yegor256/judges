@@ -64,6 +64,7 @@ class Judges::Print
     end
     FileUtils.mkdir_p(File.dirname(o))
     check(o, sidecar)
+    opts = normalized(opts, fmt)
     stamp = stamp(opts.merge('factbase' => digest), fmt)
     return if skip?(opts, f, o, sidecar, stamp)
     elapsed(@loog, level: Logger::INFO) { write(o, sidecar, stamp, fmt, opts, fb) }
@@ -111,6 +112,15 @@ class Judges::Print
     end
     @loog.debug("The factbase #{factbase.to_rel} is younger than the target #{output.to_rel}, need to print")
     false
+  end
+
+  def normalized(opts, fmt)
+    return opts unless fmt == 'html'
+    copy = opts.dup
+    %w[hidden highlighted].each do |key|
+      copy[key] = opts[key].split(',').map(&:strip).join(',') if opts[key]
+    end
+    copy
   end
 
   def stamp(opts, fmt)
