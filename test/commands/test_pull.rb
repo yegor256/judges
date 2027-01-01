@@ -240,8 +240,7 @@ class TestPull < Minitest::Test
     stub_request(:get, 'http://example.org/exit/42.txt').to_return(body: '1')
     stub_request(:get, 'http://example.org/stdout/42.txt').to_return(body: 'broken')
     stub_request(:post, %r{http://example.org/unlock/foo}).to_return(status: 503)
-    loog = Loog::Buffer.new
-    Dir.mktmpdir do |d|
+    warnings do |loog, d|
       e =
         assert_raises(StandardError) do
           Judges::Pull.new(loog).run(
@@ -253,7 +252,6 @@ class TestPull < Minitest::Test
           )
         end
       assert_includes(e.message, 'expire it')
-      assert_includes(loog.to_s, 'Failed to unlock')
     end
   end
 

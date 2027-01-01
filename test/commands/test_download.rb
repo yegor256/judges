@@ -236,8 +236,7 @@ class TestDownload < Minitest::Test
     stub_request(:post, %r{http://example.org/durables/99/lock}).to_return(status: 302)
     stub_request(:get, %r{http://example.org/durables/99}).to_return(status: 404)
     stub_request(:post, %r{http://example.org/durables/99/unlock}).to_return(status: 503)
-    loog = Loog::Buffer.new
-    Dir.mktmpdir do |d|
+    warnings do |loog, d|
       file = File.join(d, 'test.txt')
       e =
         assert_raises(StandardError) do
@@ -255,7 +254,6 @@ class TestDownload < Minitest::Test
         end
       assert_includes(e.message, '404')
       refute_includes(e.message, '503')
-      assert_includes(loog.to_s, 'Failed to unlock')
     end
   end
 

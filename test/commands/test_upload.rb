@@ -192,8 +192,7 @@ class TestUpload < Minitest::Test
     stub_request(:post, %r{https://example.org/durables/42/lock}).to_return(status: 302)
     stub_request(:put, %r{https://example.org/durables/42}).to_return(status: 500)
     stub_request(:post, %r{https://example.org/durables/42/unlock}).to_return(status: 503)
-    loog = Loog::Buffer.new
-    Dir.mktmpdir do |d|
+    warnings do |loog, d|
       file = File.join(d, 'upload.txt')
       File.write(file, 'test data')
       e =
@@ -211,7 +210,6 @@ class TestUpload < Minitest::Test
         end
       assert_includes(e.message, '500')
       refute_includes(e.message, '503')
-      assert_includes(loog.to_s, 'Failed to unlock')
     end
   end
 

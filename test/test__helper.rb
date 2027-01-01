@@ -40,6 +40,24 @@ if ENV['RACK_RUN']
 end
 
 class Minitest::Test
+  def warnings
+    previous = $loog
+    build = BazaRb.method(:new)
+    instant = ->(*args, **opts) { build.call(*args, **opts, pause: 0) }
+    shared = Loog::Buffer.new
+    [[Loog::Buffer.new, nil], [Loog::Buffer.new, Loog::Buffer.new], [shared, shared]].each do |local, global|
+      $loog = global
+      BazaRb.stub(:new, instant) do
+        Dir.mktmpdir { |dir| yield(local, dir) }
+      end
+      [local, global].compact.uniq.each do |log|
+        assert_equal(1, log.to_s.scan('Failed to unlock').size, log.to_s)
+      end
+    end
+  ensure
+    $loog = previous
+  end
+
   def save_it(file, content)
     require('fileutils')
     FileUtils.mkdir_p(File.dirname(file))

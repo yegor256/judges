@@ -124,8 +124,7 @@ class TestPush < Minitest::Test
     stub_request(:post, %r{http://example.org/lock/foo}).to_return(status: 302)
     stub_request(:put, 'http://example.org/push/foo').to_return(status: 500)
     stub_request(:post, %r{http://example.org/unlock/foo}).to_return(status: 503)
-    loog = Loog::Buffer.new
-    Dir.mktmpdir do |d|
+    warnings do |loog, d|
       file = File.join(d, 'base.fb')
       fb = Factbase.new
       fb.insert.foo_bar = 42
@@ -146,7 +145,6 @@ class TestPush < Minitest::Test
         end
       assert_includes(e.message, '500')
       refute_includes(e.message, '503')
-      assert_includes(loog.to_s, 'Failed to unlock')
     end
   end
 
