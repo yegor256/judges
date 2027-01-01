@@ -555,6 +555,33 @@ class TestPrint < Minitest::Test
     assert_includes(loog.to_s, 'without integrity check')
   end
 
+  def test_identifies_the_failed_asset
+    WebMock.disable_net_connect!
+    base = 'https://yegor256.github.io/judges/assets'
+    assets = { 'index.css' => "link[href='#{base}/index.css']", 'index.js' => "script[src='#{base}/index.js']" }
+    fb = Factbase.new
+    fb.insert.what = 'example'
+    assets.keys.permutation.each do |failed, healthy|
+      stub_request(:get, "#{base}/#{failed}").to_return(status: 500)
+      stub_request(:get, "#{base}/#{healthy}").to_return(status: 200, body: '/* available */')
+      loog = Loog::Buffer.new
+      Dir.mktmpdir do |dir|
+        input = File.join(dir, 'example.fb')
+        output = File.join(dir, 'example.html')
+        File.binwrite(input, fb.export)
+        Judges::Print.new(loog).run({ 'format' => 'html' }, [input, output])
+        doc = Nokogiri::HTML(File.read(output))
+        assert_nil(doc.at_css(assets.fetch(failed))['integrity'])
+        assert_equal(
+          "sha256-#{Base64.strict_encode64(Digest::SHA256.digest('/* available */'))}",
+          doc.at_css(assets.fetch(healthy))['integrity']
+        )
+      end
+      assert_includes(loog.to_s, "Failed to fetch #{failed.inspect}")
+      refute_includes(loog.to_s, "Failed to fetch #{healthy.inspect}")
+    end
+  end
+
   def test_reuses_data_exports_for_html_options
     Dir.mktmpdir do |dir|
       input = File.join(dir, 'facts.fb')
