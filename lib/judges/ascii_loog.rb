@@ -56,7 +56,7 @@ class Judges::AsciiLoog
     result.encode(Encoding::ASCII, invalid: :replace, undef: :replace, replace: '?')
   end
 
-  %i[info warn error debug fatal unknown].each do |level|
+  %i[info warn error debug fatal unknown <<].each do |level|
     define_method(level) do |message = nil, &block|
       if block
         @loog.public_send(level, message && to_ascii(message)) { to_ascii(block.call) }
