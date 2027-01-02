@@ -86,6 +86,12 @@ class TestAsciiLoog < Minitest::Test
     assert_includes(buf.to_s, '! failed')
   end
 
+  def test_converts_raw_log_lines
+    output = StringIO.new
+    Judges::AsciiLoog.new(Logger.new(output)) << "✓ ready\n"
+    assert_equal("+ ready\n", output.string, 'A raw log line still contains the check mark')
+  end
+
   def test_mixed_unicode_and_ascii
     buf = Loog::Buffer.new
     Judges::AsciiLoog.new(buf).info('Mixed: 👍 success and ❌ failure')
